@@ -50,7 +50,7 @@ $$d = 2R \arcsin\left(\sqrt{\sin^2\left(\frac{\Delta \phi}{2}\right) + \cos(\phi
 ## 4. Source Independence & True Corroboration
 To prevent syndicated news echo chambers (e.g. 5 portals copying one Reuters story) from creating artificial HIGH confidence:
 - Primary news wire attributions (`wire:reuters`, `wire:ap`, `wire:afp`, `wire:aa`, `wire:sana`, `wire:tass`) are extracted from text.
-- `independentSourceCount` counts distinct root wire agencies / publisher groups.
+- `independentSourceCount` counts distinct root wire agencies / publisher groups. A cluster is called corroborated only when this is at least 2. Agency names match whole words (`SANA` is not `Sanaa`).
 - **Confidence Rating**:
   - **HIGH**: $\ge 3$ independent source clusters.
   - **MEDIUM**: $2$ independent source clusters OR verified intelligence agency (ISW, Reuters, BBC).

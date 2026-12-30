@@ -5,6 +5,7 @@ import { apiFetch } from '../lib/api';
 import { describeFailure, expectOk, reportFailure } from '../lib/failure';
 import { fold } from '../lib/fold';
 import { showToast } from '../lib/toast';
+import { watchedFirst } from '../lib/watch';
 
 const PAGE_SIZE = 50;
 
@@ -261,12 +262,6 @@ export const useFeedStore = create<FeedStoreState>((set, get) => {
       set((state) => ({ articles: apply(state.articles), incoming: apply(state.incoming) }));
     },
 
-    filteredArticles: () => {
-      const { matchArticle } = useWatchlistStore.getState();
-      const watched: Article[] = [];
-      const rest: Article[] = [];
-      for (const article of get().articles) (matchArticle(article).length > 0 ? watched : rest).push(article);
-      return [...watched, ...rest];
-    }
+    filteredArticles: () => watchedFirst(get().articles, useWatchlistStore.getState().keywords)
   };
 });

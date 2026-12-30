@@ -3,6 +3,7 @@ import { ArrowUp, RefreshCw, Search, X } from 'lucide-react';
 import FeedCard from '../components/FeedCard';
 import { useNow } from '../hooks/useNow';
 import { useBookmarkStore } from '../stores/useBookmarkStore';
+import { watchedFirst } from '../lib/watch';
 import { passesFilters, useFeedStore, type FeedTab } from '../stores/useFeedStore';
 import { useWatchlistStore } from '../stores/useWatchlistStore';
 
@@ -27,7 +28,7 @@ function FeedPanel() {
   const now = useNow();
   const {
     articles, incoming, loading, error, activeTab, searchQuery, selectedSource, total, refreshing, hasMore, theatreOnly,
-    fetchArticles, setTab, setSearch, setSource, setTheatreOnly, setAtTop, showIncoming, refresh, loadMore, filteredArticles
+    fetchArticles, setTab, setSearch, setSource, setTheatreOnly, setAtTop, showIncoming, refresh, loadMore
   } = useFeedStore();
   const saved = useBookmarkStore();
   const keywords = useWatchlistStore((s) => s.keywords);
@@ -51,10 +52,8 @@ function FeedPanel() {
 
   const list = useMemo(() => {
     if (showingSaved) return saved.articles.filter((a) => passesFilters(a, { activeTab, searchQuery, selectedSource: null, theatreOnly: false }));
-    return filteredArticles();
-    // `articles` and `keywords` are read inside filteredArticles.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showingSaved, saved.articles, activeTab, searchQuery, articles, keywords, filteredArticles]);
+    return watchedFirst(articles, keywords);
+  }, [showingSaved, saved.articles, activeTab, searchQuery, articles, keywords]);
 
   const failed = showingSaved ? saved.failed : error !== null;
   const waiting = showingSaved ? !saved.loaded && !saved.failed : loading;

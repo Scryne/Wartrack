@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findAll, findWordStarts, fold } from "../fold";
-import { matchedKeywords } from "../watch";
+import { matchedKeywords, watchedFirst } from "../watch";
 import { areaOf } from "../areas";
 import { situationHeadline } from "../headline";
 import { formatAgo, formatMoment, formatRelativeTime, istanbulMidnights } from "../time";
@@ -122,5 +122,13 @@ describe("custom broadcast links", () => {
   it("keeps the eight presets", () => {
     expect(PRESET_CHANNELS).toHaveLength(8);
     expect(new Set(PRESET_CHANNELS.map((c) => c.id)).size).toBe(8);
+  });
+});
+
+describe("watchedFirst", () => {
+  it("lifts watched articles and keeps the order inside each half", () => {
+    const list = ["Cairo talks", "Tanker near Hormuz", "Baghdad summit", "Hormuz traffic"].map((title) => ({ title }));
+    expect(watchedFirst(list, ["Hürmüz"]).map((a) => a.title)).toEqual(["Tanker near Hormuz", "Hormuz traffic", "Cairo talks", "Baghdad summit"]);
+    expect(watchedFirst(list, [])).toEqual(list);
   });
 });

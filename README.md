@@ -6,11 +6,11 @@ tek operatörlük bölgesel izleme panosu.**
 Bir kriz masasındaki analist her sabah aynı soruyu sorar: *"İran–İsrail hattında son bir saatte yeni
 bir kritik gelişme var mı, ve haritada nerede yoğunlaşıyor?"* Wartrack 15 uluslararası ve bölgesel
 kaynağı düzenli tarar, haberleri bir yer adları sözlüğüyle haritaya yerleştirir, şiddet puanı taşıyan
-olaylara çevirir ve bunlardan **açıklanabilir** bir tehdit seviyesi hesaplar: panel yalnız "3 · GERİLİM"
+olaylara çevirir ve bunlardan **açıklanabilir** bir tehdit seviyesi hesaplar: pano yalnız "3 · Gerilim"
 demez, bu seviyeyi hangi ölçümün belirlediğini de yazar. Haberler yerel bir dil modeliyle Türkçe
 özetlenir; veri makineden çıkmaz.
 
-![Pano: harita, tehdit seviyesi, canlı yayın ve haber akışı](docs/screenshots/pano.webp)
+![Pano: durum cümlesi, haberler, harita ve olay şeridi](docs/screenshots/pano.webp)
 
 ## Ne yapar
 
@@ -21,7 +21,8 @@ demez, bu seviyeyi hangi ölçümün belirlediğini de yazar. Haberler yerel bir
 | **Olay ve tehdit** | Bölgeye ait haberlerden şiddet 3+ olaylar çıkarılır ve yayın zamanıyla tarihlenir. Tehdit seviyesi (1–5) son 1/24 saatin kritik olay sayısından, 6 saatlik eğilimden, coğrafi dağılımdan ve çok kaynaklı teyit kümelerinden hesaplanır; her etken gerekçesiyle döner. |
 | **Türkçe özet** | Her habere yerel modelle (Ollama, `gemma3:4b`) tek-iki cümlelik tarafsız özet. Dil denetiminden geçmeyen çıktı yazılmaz; model yoksa özet boş kalır, uydurma metinle doldurulmaz. |
 | **Durum özeti** | Son 6 saatin maddeleri modelden; "Kritik gelişme" ve "Trend" bölümleri ise ölçümden (en yüksek şiddetli olay, olay sayıları) gelir. Model kapalıyken aynı yapı sayımlardan kurulur. |
-| **Operatör araçları** | Elle işaret ve çizim, nükleer tesis ve hava savunma menzili katmanları, izlenen kelimeler, canlı yayın, Ctrl+K komut paleti, son 24 saatin Markdown durum raporu. |
+| **Olay şeridi** | Son 24 saat, 2 ya da 7 günün olayları bölge bölge bir zaman ekseninde; seçilen aralık haritayı ve listeyi birlikte daraltır. |
+| **Operatör araçları** | Elle işaret ve çizim (dokunmayla da), açık ve koyu tema, nükleer tesis ve hava savunma menzili katmanları, izlenen kelimeler (Türkçe yazılan "Hürmüz" İngilizce "Hormuz"u da bulur), canlı yayın, Ctrl+K komut paleti, son 24 saatin Markdown durum raporu. |
 | **İşletme** | Çalışırken veritabanı yedeği (bütünlük denetimi + SHA-256), geri yükleme runbook'u, teşhis ekranı, paylaşılan anahtarla yazma yetkisi. |
 
 ## Mimari
@@ -38,10 +39,10 @@ RSS (15) ──► SSRF denetimli çekme ──► normalize + yer adı ──�
 
 | Katman | Teknoloji |
 |---|---|
-| Frontend | React 18 · Vite 5 · TypeScript · Zustand · Leaflet (Esri Dark Gray) · lucide-react · Tailwind |
+| Frontend | React 18 · Vite 7 · TypeScript · Zustand · Leaflet (Esri Gray) · lucide-react |
 | Backend | Node.js · Express · Socket.IO · TypeScript · better-sqlite3 (WAL) · undici · node-cron |
 | AI | Ollama `gemma3:4b` (yerel, varsayılan) · Gemini (isteğe bağlı bulut yedeği) |
-| Kalite | Vitest (backend 242, frontend 54 test) · ESLint · `tsc` · Linux CI (GitHub Actions) · Lighthouse |
+| Kalite | Vitest (backend 335, frontend 112 test) · ESLint · `tsc` · Linux CI (GitHub Actions) · Lighthouse |
 
 Güvenlik ayrıntısı [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md), yedek ve geri yükleme
 [`docs/DISASTER_RECOVERY_RUNBOOK.md`](docs/DISASTER_RECOVERY_RUNBOOK.md), olay birleştirme yöntemi
@@ -52,7 +53,7 @@ Güvenlik ayrıntısı [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md), yedek ve 
 Wartrack tek geliştirici tarafından yapay zekâ kodlama ajanlarıyla eşli çalışılarak geliştirildi.
 Yöntem, ajanın hızını yazılı sözleşmeler ve ölçümle dengelemek üzerine kurulu:
 
-- **Tasarım sözleşmesi.** [`DESIGN.md`](DESIGN.md) brifi (cerrahi, sakin, taktiksel), token
+- **Tasarım sözleşmesi.** [`DESIGN.md`](DESIGN.md) panonun tasarım dilini (bölüm 4A: kriz masası haritası), token
   sistemini ve "anti-slop" yasaklarını tanımlar. Her arayüz turu dört ekran genişliğinde ekran
   görüntüsüyle doğrulanır ve [`design/decisions.md`](design/decisions.md)'ye yazılır.
 - **Model seçimi ölçümle.** Yerel özet modeli gerçek haberler üzerinde kıyaslanarak seçildi:
@@ -62,7 +63,8 @@ Yöntem, ajanın hızını yazılı sözleşmeler ve ölçümle dengelemek üzer
 - **Denetim.** Eylül 2026 denetiminde CI 5 haftadır kırmızıydı; testlerin canlı veritabanını
   sildiği, RSS'in yavaş DNS'te hiç haber çekemediği, harita katmanının ve 8 canlı yayından 4'ünün
   ölü olduğu, kural tabanlı yedeğin haberlerin altına kalıp cümleleri "AI özeti" diye yazdığı
-  bulundu ve kapatıldı (her biri regresyon testiyle). Ayrıntı: [`DURUM.md`](DURUM.md).
+  bulundu ve kapatıldı (her biri regresyon testiyle). Aralık 2026'da arayüz baştan tasarlandı ve 51 bulgu daha kapandı:
+  [`docs/denetim-2026-12-30.md`](docs/denetim-2026-12-30.md). Güncel durum: [`DURUM.md`](DURUM.md).
 
 ## Kurulum
 
@@ -104,8 +106,8 @@ video kimliklerinin zamanla eskimesi) ve ölçümler [`DURUM.md`](DURUM.md) içi
 
 | | |
 |---|---|
-| ![Durum özeti: model maddeleri, ölçülen kritik gelişme ve trend](docs/screenshots/durum-ozeti.webp) | ![Aynı noktaya düşen haberler tek işarette](docs/screenshots/harita-nokta.webp) |
-| ![Nükleer tesis ve hava savunma katmanları, lejant](docs/screenshots/harita-katmanlar.webp) | ![Kritik olaylar: şiddet, kaynak, saat](docs/screenshots/kritik-olaylar.webp) |
+| ![Durum özeti: model maddeleri, ölçülen kritik gelişme ve trend](docs/screenshots/durum-ozeti.webp) | ![Aynı noktaya düşen haberler tek işarette, listesiyle](docs/screenshots/harita-nokta.webp) |
+| ![Nükleer tesis ve hava savunma katmanları, lejant](docs/screenshots/harita-katmanlar.webp) | ![Koyu temada olay listesi ve haritadaki yeri](docs/screenshots/kritik-olaylar.webp) |
 | ![Sistem durumu ve yedek](docs/screenshots/sistem-yedek.webp) | ![Mobil görünüm](docs/screenshots/mobil.webp) |
 
 Haberler ve olaylar gerçek kamuya açık kaynaklardan otomatik toplanmıştır; özetler yerel modelin çıktısıdır.

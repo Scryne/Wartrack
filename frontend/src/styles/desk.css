@@ -12,7 +12,7 @@
 .scale > span { display: grid; place-items: center; width: 26px; height: 8px; border-radius: 2px; background: var(--line); color: var(--sheet); font-size: var(--t-2); font-weight: 720; line-height: 1; transition: background-color var(--move); }
 .scale > span[data-on='true'] { background: color-mix(in srgb, var(--level) 45%, var(--sheet)); }
 .scale > span[data-current='true'] { height: 22px; background: var(--level); }
-[data-level='3'] .scale > span[data-current='true'], [data-theme='dark'] .scale > span[data-current='true'] { color: #12202a; }
+[data-level='3'] .scale > span[data-current='true'], [data-theme='dark'] .scale > span[data-current='true'] { color: var(--on-sev); }
 .scale-label { margin-left: 9px; font-size: var(--t-3); font-weight: 640; }
 
 .situation-title { font-size: var(--t-5); font-weight: 640; font-stretch: 92%; line-height: 1.2; letter-spacing: -0.012em; }

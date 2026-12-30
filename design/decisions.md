@@ -90,3 +90,44 @@ ayrı durum: "ANAHTAR GEREKLİ" / "ANAHTAR GEÇERSİZ" düğmesi; sunucu gerçek
 Canlı tarayıcıda doğrulandı: anahtarsız → istem → sekme → anahtar → yenilemeden CANLI.
 
 **Ortam notu:** görsel doğrulamadaki `googlevideo ERR_SSL_PROTOCOL_ERROR` bu ağın YouTube medya engeli; uygulama hatası değil.
+
+## 2026-12-30 · Arayüz baştan · yön seçimi
+
+Scryne'ın kararı (2026-11-25): arayüz yeniden tasarlansın. Önceki "Precision Dark HUD" / kobalt yönü ve ona bağlı
+kararlar (tek koyu tema, Space Grotesk, JetBrains Mono) bununla kapandı. Özellik kaldırılmadı; liste ve doğrulama
+[`docs/denetim-2026-12-30.md`](../docs/denetim-2026-12-30.md) içinde.
+
+**Bakılanlar:** Liveuamap, World Monitor, ACLED ve eski pano. Alandaki araçların çoğu siyah zemin, neon ve büyük harfli
+jargonla birbirine benziyor; eski pano da öyleydi.
+
+| Yön | Karar | Neden |
+|---|---|---|
+| A · Operasyon HUD'u | Ret | Kategorinin klişesi; gündüz okunmuyor, 8 saatlik masada yoruyor |
+| **B · Harita servisi** | **Seçildi** | Asıl soru "nerede, ne zaman, ne kadar ciddi"; harita ve olay şeridi üçünü birden cevaplıyor |
+| C · Gazete ön sayfası | Ret | Metin iyi okunuyor ama harita ikinci plana düşüyor. Serif başlık fikri B'ye alındı |
+
+**Sonuç:** tasarım dili `DESIGN.md` 4A'da, değerler `tokens.css`'te.
+
+**Görsel turlar:**
+1. İskelet, 1440 açık/koyu. İşaretler kayıktı (leaflet stili bizimkini eziyordu); üst üste noktalar okunmuyordu →
+   içe aktarma sırası, 32 px birleştirme.
+2. 390/860/1920. Üst çubuk taşıyordu, çekmeceler kırpılıyordu → telefon düzeni ve alt sekmeler.
+3. axe-core. Üçüncül mürekkep 4,45 kontrasttaydı, arama düğmesinin adı görünen metinle uyuşmuyordu → 0 bulgu.
+4. En kötü veri. Bozuk saat durum bölümünü düşürüyor, sayılar binlik ayırmıyordu → ikisi de düzeldi.
+5. Dokunma. Telefonda çizim için yer yoktu → araç açıkken durum bölümü çekiliyor.
+
+**Definition of Done (Bölüm 15):**
+
+| Madde | Sonuç |
+|---|---|
+| Ham hex | ✅ `tokens.css` dışında yalnız tarayıcı `theme-color` değeri |
+| Ham px | 📌 Boşluklar 4 px ritminde ama düz CSS'te sayıyla yazılı; tek dosyalık ölçek yerine bilinçli tercih |
+| Tek ikon seti, radius, aksan | ✅ |
+| Tek birincil düğme, birincil iş en belirgin | ✅ "Durum özeti"; başlık cümlesi soruyu cevaplıyor |
+| Boş, süzgeç-boş, yükleniyor, hata, uzun metin | ✅ |
+| 390 / 768 / 1280 / 1440 / 1920, yatay kaydırma yok | ✅ iki temada |
+| Lighthouse erişilebilirlik ≥ 95, klavye, kontrast | ✅ 100 |
+| LCP < 2,5 sn, CLS < 0,1 | ✅ 0,47 sn, 0,05 (yerel) |
+| Konsol 0 hata | ✅ uygulamadan 0; YouTube çerçevesinin ağ hataları dışarıdan |
+| Bölüm 13 yasakları, en az 2 tur | ✅ 5 tur |
+| OG görseli | 📌 Yok; pano yerelde çalışır ve `noindex` |

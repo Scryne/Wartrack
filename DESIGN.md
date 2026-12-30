@@ -315,18 +315,18 @@ frontend-design ve dataviz skill'lerini kullanarak ...
 > Boş bırakılırsa ajan varsayım üretir ve varsayımlar jenerik olur.
 
 ```yaml
-proje_adi:        Wartrack (Tactical Intelligence & OSINT Dashboard)
+proje_adi:        Wartrack (Bölgesel olay izleme panosu)
 tek_cumle:        "Açık kaynak istihbarat akışlarını coğrafi konuma bağlayan, tehdit şiddetini puanlayan ve Türkçe durum özeti üreten operasyonel izleme panosu."
 kullanici:        "Tek operatör / İstihbarat analisti / Kriz masası araştırmacısı"
 kullanim_ortami:  "Operasyon masası, 1440x900 ve 1920x1080 masaüstü, 8+ saat kesintisiz açık kalır"
 birincil_is:      "Hedef tiyatroda (İran-İsrail / Levant) son 1 saatte yeni kritik tehdit/olay var mı ve haritada nerede yoğunlaşıyor, 5 saniyede anlaşılsın."
-duygu:            "cerrahi, sakin, taktiksel"
-karsit_duygu:     "oyuncaklı, mor-gradientli, neon-geveze"
-tema:             dark (varsayılan: Precision Dark HUD)
+duygu:            "sakin, okunaklı, harita servisi ciddiyetinde"
+karsit_duygu:     "savaş oyunu HUD'u, neon, büyük harfli jargon"
+tema:             açık, koyu ve sisteme uyan (varsayılan: sistem)
 yogunluk:         yoğun (yüksek bilgi yoğunluğu, sıfır gereksiz boşluk)
 dil:              tr (Arayüz ve AI çıktıları Türkçe, kaynak akışları küresel/İngilizce)
-stack:            React 18 + Vite 5 + TypeScript + Tailwind v3.4 + Zustand 4 + Leaflet
-grafik_kutuphanesi: CSS/SVG Bar Göstergeleri + Leaflet Esri World Dark Gray Basemap (2026-09: CARTO anahtar istemeye başladı)
+stack:            React 18 + Vite 7 + TypeScript + düz CSS (Tailwind yalnız taban) + Zustand 4 + Leaflet
+grafik_kutuphanesi: elle yazılmış olay şeridi + Leaflet, Esri World Light/Dark Gray (anahtarsız)
 ikon_seti:        lucide-react (tek set, emoji kesinlikle yasak)
 kirmizi_cizgiler: "WebSocket canlı akışı ve state güncellemeleri bozulamaz; tek operatör auth mantığı değişemez; harita render performansı düşürülemez."
 ```
@@ -348,6 +348,33 @@ design/refs/README.md
 > **En kritik nokta:** her referans için *neyi* aldığını yaz. "Bu güzel"
 > yeterli değil. Ajan "renk paletini kopyala" mı, "boşluk ritmini al" mı
 > anlamak zorunda. Aksi halde 3 referanstan Frankenstein çıkar.
+
+---
+
+## 4A. WARTRACK'İN TASARIM DİLİ
+
+> Genel kurallarla çeliştiği yerde bu bölüm geçerlidir. Değerlerin tek kaynağı
+> `frontend/src/styles/tokens.css`; canlı görünüm `/design-tokens`.
+
+**Yön: kriz masası haritası.** Ekran bir komuta merkezi taklidi değil, bir haber kuruluşunun harita servisidir.
+Harita asıl yüzeydir; sol sütun önce sonucu cümleyle söyler, sonra kanıtı listeler.
+
+- **İmza: olay şeridi.** Haritanın altında bir sismograf kaydı gibi durur. Beş bölge, beş satır; her çentik bir olay,
+  boyu ve rengi şiddeti. Sürüklenen aralık haritayı ve listeyi birlikte daraltır.
+- **Renk.** Yüzey ve mürekkep mavi-gri kâğıt tonları. Tek aksan deniz rengi (`--sea`): seçim, bağlantı, açık durum.
+  Sıcak renk yalnız şiddet demektir (`--sev-3` kehribar, `--sev-4` turuncu, `--sev-5` kırmızı); süs için kullanılmaz.
+  Kategori renkleri yalnız harita noktasında ve kart künyesinde görünür. Renk hiçbir yerde tek taşıyıcı değildir.
+- **Yazı.** Kaynağın sözü serif (Source Serif 4), panonun sözü sans (Archivo). Okur neyin alıntı, neyin ölçüm
+  olduğunu yazı tipinden ayırır. Rakamlar eşit genişlikte. Ölçek `--t-1`…`--t-6`. Büyük harfli etiket yok.
+- **Harita dili.** Yuvarlak = haber, kare = olay, bayrak = elle konan işaret, baklava = tesis. Üst üste binen
+  noktalar sayılı tek işarette toplanır, yakınlaşınca ayrılır. Turuncu halka kritik, deniz rengi halka izlenen kelime.
+- **Yerleşim.** Masaüstünde sütun, harita, şerit; sayfa kaymaz, listeler kayar. Ayrıntılar haritanın sağından açılan
+  çekmecede. Telefonda alt sekmeler: Harita, Haberler, Olaylar, Yayın. Çizim ve işarette harita ekranı alır.
+- **Biçim.** 1 px çizgiyle ayrılmış düz yüzeyler; gölge yalnız haritanın üstünde duranlarda. Köşe 4–10 px.
+- **Hareket.** 120 ve 220 ms, yalnız neyin nereden geldiğini anlatmak için. `prefers-reduced-motion` kapatır.
+- **Dürüstlük.** Her sayının yaşı görünür. Bayat veri, eksik kaynak, kopuk bağlantı söylenir; modelin yazdığı
+  metin "Makine özeti" diye işaretlenir; bilinmeyen değer 0 değil "–" yazılır.
+- **Yok:** neon, ızgara dokusu, tarama çizgisi, parlama, köşe ayracı, sahte askerî jargon, cam yüzey.
 
 ---
 

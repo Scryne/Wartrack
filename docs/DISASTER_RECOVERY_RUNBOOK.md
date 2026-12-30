@@ -95,7 +95,6 @@ curl -X POST http://localhost:3000/api/backup/create \
 ```json
 {
   "ok": true,
-  "backupPath": "/var/lib/wartracker/backups/wartracker-backup-2026-08-22T14-00-00-000Z.db",
   "filename": "wartracker-backup-2026-08-22T14-00-00-000Z.db",
   "sha256Checksum": "a8f5f...4b2",
   "integrityOk": true,
@@ -113,7 +112,13 @@ curl -X POST http://localhost:3000/api/backup/create \
 }
 ```
 
+The server's file path is deliberately not part of any response.
+
+### Retention
+The newest `BACKUP_RETENTION_COUNT` snapshots are kept (default 7), plus the last snapshot of each of the past
+`BACKUP_DAILY_RETENTION` days (default 7), so a mistake noticed the next day can still be undone.
+
 ---
 
 ## 5. Storage Warning: Cloud Sync Services
-> **CRITICAL WARNING**: Do NOT place the active `wartracker.db` file in cloud-synchronized folders such as Microsoft OneDrive, Dropbox, Google Drive, or iCloud. Cloud sync engines lock SQLite journal files mid-write, resulting in `SQLITE_BUSY` errors and database locking. Always host the database on local NVMe/SSD storage and use `IBackupStorage` to ship snapshot artifacts to cloud object storage (S3/GCS) post-creation.
+> **CRITICAL WARNING**: Do NOT place the active `wartracker.db` file in cloud-synchronized folders such as Microsoft OneDrive, Dropbox, Google Drive, or iCloud. Cloud sync engines lock SQLite journal files mid-write, resulting in `SQLITE_BUSY` errors and database locking. Always host the database on local NVMe/SSD storage and copy finished snapshots elsewhere if you need an off-site copy.

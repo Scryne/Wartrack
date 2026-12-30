@@ -50,21 +50,18 @@ WARTRACKER exposes three dedicated observability endpoints:
 ```json
 {
   "ok": true,
+  "service": "wartracker-backend",
   "uptimeSeconds": 86400,
-  "timestamp": "2026-08-22T14:00:00.000Z",
-  "memory": {
-    "rssMb": 128.45,
-    "heapTotalMb": 64.20,
-    "heapUsedMb": 38.12
-  },
-  "database": {
-    "ok": true,
-    "latencyMs": 0.08,
-    "eventsCount": 2150,
-    "articlesCount": 5420
-  }
+  "timestamp": "2026-12-30T14:00:00.000Z",
+  "database": { "ok": true, "latencyMs": 0.08 },
+  "memory": { "rssMb": 128.45, "heapUsedMb": 38.12 },
+  "jobs": {},
+  "ingest": {},
+  "backups": { "total": 7, "lastBackupAt": "2026-12-30T13:00:00.000Z" }
 }
 ```
+`jobs` counts runs and failures per scheduled task (`backend/src/lib/jobMetrics.ts`); `ingest` describes the last
+fetch cycle (`backend/src/services/ingest.service.ts`). Per-source health is at `GET /api/feed/health`.
 
 ---
 

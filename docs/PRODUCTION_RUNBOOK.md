@@ -2,8 +2,8 @@
 
 ## 1. System Requirements & Prerequisites
 
-- **Runtime**: Node.js v20.x or v22.x LTS.
-- **Package Manager**: `pnpm` v9.x or higher.
+- **Runtime**: Node.js v22.x LTS or newer.
+- **Package Manager**: `pnpm` v10.x.
 - **Operating System**: Linux (Ubuntu 22.04 LTS / Debian 12 / RHEL 9 recommended).
 - **Hardware Minimum**: 2 vCPUs, 2 GB RAM, 20 GB NVMe/SSD storage.
 - **Hardware Recommended**: 4 vCPUs, 8 GB RAM, 50 GB NVMe storage.
@@ -25,18 +25,16 @@ TRUST_PROXY=1
 API_SHARED_SECRET=YOUR_STRONG_RANDOM_SECRET_KEY_MIN_32_CHARS
 
 # Database & Storage
-DATABASE_PATH=/var/lib/wartracker/data/wartracker.db
+DB_PATH=/var/lib/wartracker/data/wartracker.db
 BACKUP_DIR=/var/lib/wartracker/backups
-BACKUP_RETENTION_COUNT=10
-BACKUP_STORAGE_DRIVER=local
+BACKUP_RETENTION_COUNT=7
+BACKUP_DAILY_RETENTION=7
 
-# Background Jobs & Polling
-RSS_FETCH_INTERVAL=60000
-AUTO_SUMMARIZE=false
+# The fetch interval and automatic summaries are set in the dashboard (Ayarlar > Genel).
 
 # Ollama LLM Inference Engine (Optional)
 OLLAMA_URL=http://localhost:11434
-OLLAMA_MODEL=qwen2.5:3b
+OLLAMA_MODEL=gemma3:4b
 ```
 
 ---

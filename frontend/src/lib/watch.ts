@@ -58,6 +58,14 @@ export function matchedKeywords(article: WatchableText, keywords: string[]): str
   return keywords.filter((keyword) => matchesKeyword(text, keyword));
 }
 
+/** Articles that mention a watch word come first; order within each half is kept. */
+export function watchedFirst<T extends WatchableText>(articles: T[], keywords: string[]): T[] {
+  const watched: T[] = [];
+  const rest: T[] = [];
+  for (const article of articles) (matchedKeywords(article, keywords).length > 0 ? watched : rest).push(article);
+  return [...watched, ...rest];
+}
+
 export function watchRanges(text: string, keywords: string[]): TextRange[] {
   return findWordStarts(text, keywords.flatMap(watchTerms));
 }

@@ -19,10 +19,10 @@ graph TD
 
 ## 2. Component Subsystems
 
-### 2.1 Network Ingestion Subsystem (`backend/src/services/feed.service.ts`)
-- Scheduled cron tasks (`node-cron`) poll configured RSS/Atom endpoints at configurable intervals (default: 60s).
+### 2.1 Network Ingestion Subsystem (`backend/src/services/rss.service.ts`, `ingest.service.ts`)
+- Scheduled cron tasks (`node-cron`) poll configured RSS/Atom endpoints at configurable intervals (default: 5 minutes). Scheduled and manual scans share one cycle: fetch, place, classify, extract events, then broadcast.
 - Network safety enforced by `ssrfGuard.ts` checking IP addresses against private and metadata subnets before socket connection.
-- XML payloads parsed via `fast-xml-parser` with defensive entity handling and ISO-8601 timestamp normalization.
+- XML payloads parsed via `rss-parser`, with ISO-8601 timestamp normalization.
 
 ### 2.2 Intelligence & Corroboration Subsystem (`backend/src/services/corroboration.service.ts`)
 - Implements `v2.1-tactical` pairwise multi-signal corroboration.
@@ -36,6 +36,6 @@ graph TD
 
 ### 2.4 Situation Room Client (`frontend/src/`)
 - React 18 single-page application built with Vite and TypeScript.
-- Real-time map rendering via Leaflet with custom tactical SVG markers and threat rings.
+- Real-time map rendering via Leaflet with an event strip that filters map and list by time range; design language in `DESIGN.md` 4A.
 - Audio telemetry utilizing Web Audio API oscillators for tactical alert cues.
-- State management via Zustand stores (`useFeedStore`, `useMapStore`, `useEventStore`, `useSettingsStore`).
+- State management via Zustand stores (`useFeedStore`, `useMapStore`, `useEventStore`, `useSettingsStore`). After a reconnect every list is read again, since missed messages are not replayed.

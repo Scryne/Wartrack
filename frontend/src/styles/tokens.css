@@ -52,6 +52,8 @@
   --bad-wash: #fbe9e9;
   --warn-wash: #fbf0d9;
 
+  /* Text on the lighter severity fills; the same in both themes. */
+  --on-sev: #12202a;
   --sev-1: #97a5af;
   --sev-2: #6f8793;
   --sev-3: #d6941a;

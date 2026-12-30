@@ -39,10 +39,10 @@
 .mk.is-pointed > *, .mk:hover > * { scale: 1.2; }
 .mk.is-pointed { z-index: 5000 !important; }
 
-.mk-event { display: grid; place-items: center; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 3px; background: var(--sev-3); color: #12202a; font: 700 var(--t-1) / 1 var(--font-ui); box-shadow: 0 0 0 2px var(--sheet), 0 1px 5px rgb(0 0 0 / 0.4); }
+.mk-event { display: grid; place-items: center; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 3px; background: var(--sev-3); color: var(--on-sev); font: 700 var(--t-1) / 1 var(--font-ui); box-shadow: 0 0 0 2px var(--sheet), 0 1px 5px rgb(0 0 0 / 0.4); }
 .mk-event[data-level='4'] { min-width: 20px; height: 20px; background: var(--sev-4); color: #fff; }
 .mk-event[data-level='5'] { min-width: 24px; height: 24px; background: var(--sev-5); color: #fff; }
-[data-theme='dark'] .mk-event[data-level='4'] { color: #12202a; }
+[data-theme='dark'] .mk-event[data-level='4'] { color: var(--on-sev); }
 .mk-event.is-selected { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 5px var(--ink); }
 
 .mk-flag { position: relative; font: 700 var(--t-1) / 1 var(--font-ui); display: grid; place-items: center; width: 24px; height: 24px; margin-bottom: 8px; border-radius: 4px; background: var(--sheet); color: var(--ink); box-shadow: 0 0 0 1.5px var(--ink), 0 2px 6px rgb(0 0 0 / 0.3); }

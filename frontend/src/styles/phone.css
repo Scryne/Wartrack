@@ -27,7 +27,7 @@
   .bar { gap: 10px; padding: 0 6px 0 14px; }
   .bar-level { display: block; }
   .bar-level > :last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .bar-level-n { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 3px; background: var(--sev-1); color: #12202a; font-weight: 720; }
+  .bar-level-n { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 3px; background: var(--sev-1); color: var(--on-sev); font-weight: 720; }
   .bar-level[data-level='2'] .bar-level-n { background: var(--sev-2); }
   .bar-level[data-level='3'] .bar-level-n { background: var(--sev-3); }
   .bar-level[data-level='4'] .bar-level-n { background: var(--sev-4); }

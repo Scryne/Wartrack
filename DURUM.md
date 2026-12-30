@@ -1,10 +1,24 @@
 # DURUM — Wartrack
 
-> Envanter, sertifika değil. Ölçüm tarihi: 2026-09-26.
+> Envanter, sertifika değil. Son ölçüm: 2026-12-30.
 
 **Tek cümle:** Uçtan uca çalışıyor. 15 kaynaktan haber toplanıyor, bölgeye bağlanıp olaya çevriliyor,
 tehdit seviyesi gerekçesiyle hesaplanıyor, haberler yerel modelle Türkçe özetleniyor ve durum özeti
-üretiliyor; testler, lint, tip denetimi, Linux CI ve Lighthouse (erişilebilirlik 97) yeşil.
+üretiliyor; testler, lint, tip denetimi ve Lighthouse (erişilebilirlik 100) yeşil.
+
+## Tam denetim ve yeni arayüz (2026-12-30)
+
+- **Arayüz baştan tasarlandı** (harita masası, olay şeridi, açık ve koyu tema, telefon düzeni). Var olan 20 özellik
+  tek tek doğrulandı. Yön: [`DESIGN.md`](DESIGN.md) 4A, gerekçe: [`design/decisions.md`](design/decisions.md).
+- **51 bulgu kapandı** (arka uç 30, ön yüz 21): [`docs/denetim-2026-12-30.md`](docs/denetim-2026-12-30.md).
+  En önemlileri: `nuclear` geçen her haber en ağır olay sayılıyordu; kaydedilen haberler 7 günde siliniyordu; tek
+  kaynaklı küme "doğrulanmış" görünüyordu; kopmadan sonra pano eski veride kalıyordu; seviye artış sesi hiç çalmıyordu.
+- **Ölçüm:** backend 335, frontend 112 test; `pnpm audit` 0; Lighthouse erişilebilirlik 100; LCP 0,47 sn, CLS 0,05.
+- **Önceki turda görülmeyenler görüldü:** gerçek kopmada bağlantı şeridi ve yerel modelle özet üretimi.
+- **Var olan kayıtlar:** şiddet kuralı yeni haberlerde geçerli. Eski olayların puanı geriye dönük değişmedi.
+
+**Dışarıya bağlı:** ISW akışı bu turda yanıt vermedi (pano "14/15 kaynak" yazar). Uygulama kendini dürüstçe tanıtır,
+tarayıcı kimliğine bürünmez; ISW bu kimliği kabul etmiyorsa akış ancak kaynağın izniyle ya da başka adresle döner.
 
 ## Bitirme denetimi (2026-11-13)
 
@@ -68,8 +82,8 @@ kaydırılabilir hale geldi. Kayıt: [`design/decisions.md`](design/decisions.md
 
 - **Konu süzgeci anahtar ister** (`TYPESAFE_API_KEY`, yalnız arka uçta). Yoksa uygulama eski davranışa döner:
   bölgeye yerleşen her haber bölge sayılır.
-- **4B yerel model** yer adlarını artık sözlükle yazıyor, ama habere zaman zaman küçük ayrıntılar ekleyebiliyor;
-  denetim yalnız yerleri sorar. Kaynağı panelde yazılıdır.
+- **4B yerel model** zaman zaman cümleyi yanlış çeviriyor ya da küçük ayrıntı ekliyor; denetim yalnız yerleri,
+  dili ve yorum cümlesini yakalar. Bu yüzden metin "Makine özeti" etiketiyle, özgün başlığın altında durur.
 - **Canlı yayın kimlikleri eskir.** Al Jazeera EN ve DW kanal bazlı gömme ile kendini günceller;
   diğerleri sabit kimliktir, "YouTube'da aç" bağlantısı her zaman kanalın canlı sayfasına gider.
 - **Tek operatör, tek düğüm.** SQLite (WAL) tek yazıcıdır; çok kullanıcılı kurulum için tasarlanmadı.
