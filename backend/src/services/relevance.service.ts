@@ -110,6 +110,7 @@ const dropOffTopicEventsStmt = () =>
     DELETE FROM events
     WHERE articleId IS NOT NULL
       AND articleId IN (SELECT id FROM articles WHERE theatreScore < ${THEATRE_THRESHOLD})
+    RETURNING id
   `);
 
 export interface ClassifyResult {
@@ -117,14 +118,16 @@ export interface ClassifyResult {
   offTopic: number;
   failed: number;
   removedEvents: number;
+  /** So open dashboards can drop them too. */
+  removedEventIds: number[];
 }
 
 /**
  * Classify up to `limit` placed-but-unclassified stories, newest first.
  * A failed call leaves the row NULL so the next cycle retries it.
  */
-export async function classifyPendingArticles(limit = 60, concurrency = 4): Promise<ClassifyResult> {
-  const result: ClassifyResult = { classified: 0, offTopic: 0, failed: 0, removedEvents: 0 };
+export async function classifyPendingArticles(limit = 200, concurrency = 4): Promise<ClassifyResult> {
+  const result: ClassifyResult = { classified: 0, offTopic: 0, failed: 0, removedEvents: 0, removedEventIds: [] };
   const active = getClassifier();
   if (!active) return result;
 
@@ -149,6 +152,7 @@ export async function classifyPendingArticles(limit = 60, concurrency = 4): Prom
   await Promise.all(Array.from({ length: Math.max(1, concurrency) }, worker));
 
   if (firstError) console.warn(`[RELEVANCE] ${result.failed} haber sınıflanamadı:`, String(firstError));
-  result.removedEvents = dropOffTopicEventsStmt().run().changes;
+  result.removedEventIds = (dropOffTopicEventsStmt().all() as { id: number }[]).map((row) => row.id);
+  result.removedEvents = result.removedEventIds.length;
   return result;
 }

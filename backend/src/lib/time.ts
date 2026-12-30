@@ -60,3 +60,27 @@ export function toIsoOrNull(value: string | number | Date | null | undefined): s
 
   return Number.isFinite(time) ? new Date(time).toISOString() : null;
 }
+
+/** Turkey keeps UTC+3 all year. */
+const ISTANBUL_OFFSET_MS = 3 * 3_600_000;
+
+/** Midnight in Istanbul for the day `now` falls in. "Today" in UTC started at 03:00 local. */
+export function startOfIstanbulDay(now: Date = new Date()): Date {
+  const local = now.getTime() + ISTANBUL_OFFSET_MS;
+  return new Date(Math.floor(local / 86_400_000) * 86_400_000 - ISTANBUL_OFFSET_MS);
+}
+
+const ISTANBUL_DATE_TIME = new Intl.DateTimeFormat("tr-TR", {
+  timeZone: "Europe/Istanbul",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit"
+});
+
+/** "30 Aralık 2026 14:05", Istanbul time. */
+export function formatIstanbul(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : ISTANBUL_DATE_TIME.format(date);
+}

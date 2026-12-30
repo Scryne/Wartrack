@@ -33,6 +33,8 @@ export const OFF_TOPIC_SUMMARY = "Bölgesel çatışmayla doğrudan ilgisi yok."
  */
 const META_SUMMARY = /^\s*(bu (metin|haber|makale|yazı|içerik)|makale|haberde)(?![\p{L}])/iu;
 
+const MIN_SUMMARY_LENGTH = 20;
+
 const STRICT_RETRY_PROMPT = `${SYSTEM_PROMPT}
 EK KURAL: Çıktı sadece Türkçe (Latin script) olmalı. Devanagari, Hangul, Kiril, Arapça, Çince ve diğer script karakterleri kesinlikle yasak.`;
 
@@ -81,19 +83,34 @@ function consumeToken(): boolean {
 interface QueueItem {
   articleId: number;
   text: string;
-  resolve: (value: SummarizeResult) => void;
+  /** Everyone waiting for this article; each has its own deadline. */
+  waiters: Set<(value: SummarizeResult) => void>;
 }
 
 export interface SummarizeResult {
   summary: string;
   model: "ollama" | "gemini" | "none";
+  /**
+   * Why there is no summary. "rejected": a model answered and failed the
+   * checks, which counts against the article. "unavailable": nothing answered,
+   * which says nothing about the article.
+   */
+  reason?: "rejected" | "unavailable";
 }
+
+const NO_SUMMARY: SummarizeResult = { summary: "", model: "none", reason: "unavailable" };
 
 const MAX_QUEUE = 30;
 /** Hard ceiling on how long a caller can be blocked waiting for a summary. */
 const SUMMARIZE_TIMEOUT_MS = 120_000;
 const queue: QueueItem[] = [];
 let processing = false;
+let active: QueueItem | null = null;
+
+function settleItem(item: QueueItem, value: SummarizeResult): void {
+  for (const settle of item.waiters) settle(value);
+  item.waiters.clear();
+}
 
 function cleanSummary(text: string): string {
   return sanitizeAiOutput(
@@ -124,6 +141,7 @@ async function processQueue(): Promise<void> {
   try {
     while (queue.length > 0) {
       const item = queue.shift()!;
+      active = item;
 
       // Per-item try/catch: one failed article must not abort the batch or
       // strand its caller.
@@ -142,57 +160,54 @@ async function processQueue(): Promise<void> {
         // Save to DB
         if (result.model !== "none") {
           updateAiSummaryStmt.run(result.summary, item.articleId);
+        } else if (result.reason === "rejected") {
+          recordSummaryAttemptStmt.run(item.articleId);
         }
 
-        item.resolve(result);
+        settleItem(item, result);
       } catch (err) {
         console.error(`[AI] Kuyruk hatası (makale #${item.articleId}):`, err);
-        item.resolve({ summary: "Özet alınamadı", model: "none" });
+        settleItem(item, NO_SUMMARY);
       }
+      active = null;
     }
   } finally {
+    active = null;
     processing = false;
   }
 }
 
 export function enqueueSummarize(articleId: number, text: string): Promise<SummarizeResult> {
   return new Promise((resolve) => {
-    // Already queued for this article: reuse the in-flight request rather than
-    // stacking duplicates. Overlapping cron runs select the same unsummarized
-    // rows, since aiSummary is only written once summarisation completes.
-    const pending = queue.find((item) => item.articleId === articleId);
-    if (pending) {
-      const previousResolve = pending.resolve;
-      pending.resolve = (value) => {
-        previousResolve(value);
-        resolve(value);
-      };
-      return;
-    }
+    // Already queued or being written: join it rather than stacking a second
+    // generation of the same article.
+    let item = active?.articleId === articleId ? active : queue.find((queued) => queued.articleId === articleId);
 
-    // If queue full, drop oldest
-    if (queue.length >= MAX_QUEUE) {
-      const dropped = queue.shift()!;
-      dropped.resolve({ summary: "Özet alınamadı", model: "none" });
+    if (!item) {
+      // If queue full, drop oldest
+      if (queue.length >= MAX_QUEUE) settleItem(queue.shift()!, NO_SUMMARY);
+      item = { articleId, text, waiters: new Set() };
+      queue.push(item);
     }
+    const target = item;
 
-    let settled = false;
     const settle = (value: SummarizeResult) => {
-      if (settled) return;
-      settled = true;
+      target.waiters.delete(settle);
       clearTimeout(timer);
       resolve(value);
     };
 
-    // Bound the wait so an HTTP caller is never held open indefinitely.
+    // Bound the wait so an HTTP caller is never held open indefinitely. Each
+    // caller has its own: a joined request used to replace the first one's
+    // resolver, and its deadline with it.
     const timer = setTimeout(() => {
-      const index = queue.findIndex((item) => item.resolve === settle);
-      if (index >= 0) queue.splice(index, 1);
-      settle({ summary: "Özet alınamadı", model: "none" });
+      settle(NO_SUMMARY);
+      const index = queue.indexOf(target);
+      if (target.waiters.size === 0 && index >= 0) queue.splice(index, 1);
     }, SUMMARIZE_TIMEOUT_MS);
     timer.unref?.();
 
-    queue.push({ articleId, text, resolve: settle });
+    target.waiters.add(settle);
     void processQueue();
   });
 }
@@ -314,7 +329,9 @@ function shouldLogValidationFailure(provider: "ollama" | "gemini", reasons: stri
 }
 
 function validateSummary(summary: string, provider: "ollama" | "gemini", strictAttempt: boolean): boolean {
-  if (META_SUMMARY.test(summary)) {
+  // The hourly repair pass clears anything shorter; accepting it here would
+  // write and clear the same summary for ever.
+  if (META_SUMMARY.test(summary) || cleanSummary(summary).length < MIN_SUMMARY_LENGTH) {
     aiMetrics.ai_lang_validation_fail_total += 1;
     return false;
   }
@@ -373,14 +390,16 @@ async function doSummarize(text: string): Promise<SummarizeResult> {
   const order: Array<"ollama" | "gemini"> = preferred === "gemini" ? ["gemini", "ollama"] : ["ollama", "gemini"];
   const geminiUsable = !!(GEMINI_API_KEY && GEMINI_API_KEY !== "YOUR_KEY_HERE") && !shouldSkipGemini();
 
+  let answered = false;
   for (const provider of order) {
     if (provider === "gemini" && !geminiUsable) {
       continue;
     }
     try {
       const summary = await summarizeWithProvider(provider, text);
+      answered = true;
       if (summary) {
-        console.warn(`[AI] ${provider === "ollama" ? "Ollama" : "Gemini"} özet oluşturdu`);
+        console.info(`[AI] ${provider === "ollama" ? "Ollama" : "Gemini"} özet oluşturdu`);
         return { summary, model: provider };
       }
     } catch (err) {
@@ -398,7 +417,7 @@ async function doSummarize(text: string): Promise<SummarizeResult> {
   // seyrediyor…") chosen by keyword, which the feed then displayed as the AI
   // summary of unrelated stories, a science piece included.
   aiMetrics.ai_lang_fallback_total += 1;
-  return { summary: "", model: "none" };
+  return { summary: "", model: "none", reason: answered ? "rejected" : "unavailable" };
 }
 
 /* ───────────────── PUBLIC API ───────────────── */
@@ -417,6 +436,13 @@ const updateAiSummaryStmt = db.prepare(`
   UPDATE articles SET aiSummary = ? WHERE id = ?
 `);
 
+const recordSummaryAttemptStmt = db.prepare(`
+  UPDATE articles SET summaryAttempts = summaryAttempts + 1 WHERE id = ?
+`);
+
+/** After this many rejected tries the automatic job leaves an article alone. */
+export const MAX_SUMMARY_ATTEMPTS = 3;
+
 // The one-shot cleanup of corrupt aiSummary values now lives in migration 4.
 // It used to run here at module scope, i.e. on every import, which also
 // re-nulled every legitimately short summary on each restart.
@@ -427,8 +453,8 @@ const updateAiSummaryStmt = db.prepare(`
 const getUnsummarizedStmt = db.prepare(`
   SELECT id, title, description
   FROM articles
-  WHERE aiSummary IS NULL AND ${THEATRE_SQL}
-  ORDER BY pubDate DESC
+  WHERE aiSummary IS NULL AND summaryAttempts < ${MAX_SUMMARY_ATTEMPTS} AND ${THEATRE_SQL}
+  ORDER BY summaryAttempts ASC, pubDate DESC
   LIMIT ?
 `);
 
@@ -451,13 +477,13 @@ const getExistingSummariesStmt = db.prepare(`
 
 const clearAiSummaryStmt = db.prepare(`
   UPDATE articles
-  SET aiSummary = NULL
+  SET aiSummary = NULL, summaryAttempts = 0
   WHERE id = ?
 `);
 
 const clearRecentSummariesStmt = db.prepare(`
   UPDATE articles
-  SET aiSummary = NULL
+  SET aiSummary = NULL, summaryAttempts = 0
   WHERE id IN (
     SELECT id FROM articles
     ORDER BY pubDate DESC
@@ -493,7 +519,7 @@ export function clearInvalidSummaries(limit = 600): number {
   for (const row of rows) {
     const cleaned = cleanSummary(row.aiSummary);
     const valid = validateTurkishOutput(cleaned).valid;
-    if (!valid || cleaned.length < 20) {
+    if (!valid || cleaned.length < MIN_SUMMARY_LENGTH) {
       clearAiSummaryStmt.run(row.id);
       cleared++;
     }

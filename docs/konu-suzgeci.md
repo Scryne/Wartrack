@@ -21,7 +21,7 @@ seçim) 14 yanlış kabul verdi; kullanılmıyor. Ham veri: `docs/olcum/konu-suz
 
 - `theatreScore` NULL = henüz sınıflanmadı = **bölgede sayılır**. Anahtar yoksa (`TYPESAFE_API_KEY`) ya da
   `THEATRE_CLASSIFIER=0` ise uygulama eski, yalnız gazetteer davranışına döner.
-- Sınıflama her RSS turunda olay çıkarmadan önce koşar (en yeni 60 haber, 4 paralel). Başarısız çağrı satırı NULL
+- Sınıflama her RSS turunda olay çıkarmadan önce koşar (en yeni 200 haber, 4 paralel). Başarısız çağrı satırı NULL
   bırakır, sonraki tur yeniden dener; RSS akışını durdurmaz.
 - Konu dışı çıkan haberden daha önce çıkarılmış otomatik olay silinir; elle girilen olaya dokunulmaz.
 - Model `jev-1.14.0`'a sabit; sürüm kalkarsa `jev-latest`'e geçip uyarı yazar. Her satır cevabı veren modeli

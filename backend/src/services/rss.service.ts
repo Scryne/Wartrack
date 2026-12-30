@@ -3,10 +3,13 @@ import db from '../db';
 import { extractGeoFromText } from '../lib/geoExtract';
 import { computeReliability } from './reliability.service';
 import { validateTurkishOutput } from '../lib/languageGuard';
-import { sqliteIsoNow, toIsoOrNull } from '../lib/time';
+import { toIsoOrNull } from '../lib/time';
+import { htmlToText } from '../lib/htmlText';
+import { foldTurkish } from '../lib/fold';
 import { validateUrlShape } from '../lib/ssrfGuard';
 import { CONNECT_TIMEOUT_MS, safeFetch } from '../lib/safeFetch';
-import { THEATRE_SQL } from "./relevance.service";
+import { THEATRE_SQL, THEATRE_THRESHOLD } from './relevance.service';
+import { corroborationByArticle } from './corroboration.service';
 
 export interface RssSource {
   name: string;
@@ -105,6 +108,8 @@ export interface FetchResult {
   sourcesScanned: number;
   newArticles: number;
   insertedArticles: Article[];
+  /** Sources that gave nothing, after the retry. */
+  failedSources: string[];
 }
 
 const parser = new RssParser({
@@ -115,11 +120,15 @@ const parser = new RssParser({
   }
 });
 
-const USER_AGENTS = [
-  'WARTRACKER/3.0 (+https://wartracker.local)',
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36',
-  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/123.0 Safari/537.36'
-];
+/**
+ * This reader says what it is. It used to retry a refusal as desktop Chrome;
+ * a publisher that turns away feed readers has answered, and pretending to be
+ * a browser is not a retry.
+ */
+const USER_AGENT = 'Wartracker/3.0 (RSS reader; +https://github.com/Scryne/Wartrack)';
+
+/** A bad connection may recover within a second; a refusal or a 404 does not. */
+class PermanentFeedError extends Error {}
 
 const sourceHealth = new Map<string, { failCount: number; openUntil: number; lastError: string | null }>();
 const feedMetrics = {
@@ -141,7 +150,6 @@ function getSourceState(sourceName: string) {
   return initial;
 }
 
-const cleanDesc = (html = ''): string => html.replace(/<[^>]*>/g, '').replace(/&[^;]+;/g, ' ').trim().slice(0, 500);
 
 const insertManyArticles = db.transaction((articles: Article[]) => {
   const insertArticleStmt = db.prepare(`
@@ -165,7 +173,21 @@ const insertManyArticles = db.transaction((articles: Article[]) => {
   return insertedRows;
 });
 
-const cleanupStmt = db.prepare(`DELETE FROM articles WHERE createdAt < ${sqliteIsoNow("-7 days")}`);
+/** How long an article is kept, counted from publication. */
+export const RETENTION_DAYS = 7;
+
+function retentionCutoff(): string {
+  return new Date(Date.now() - RETENTION_DAYS * 86_400_000).toISOString();
+}
+
+// By publication, matching what saveArticles refuses to take in. Counting from
+// ingestion deleted a slow feed's old posts and read them back as new a cycle
+// later, with a second event each. Saved articles stay until they are unsaved.
+const cleanupStmt = db.prepare(`
+  DELETE FROM articles
+  WHERE COALESCE(pubDate, createdAt) < ?
+    AND NOT EXISTS (SELECT 1 FROM bookmarks b WHERE b.articleId = articles.id)
+`);
 const countBySourceStmt = db.prepare(`
   SELECT source, COUNT(*) as cnt, MAX(pubDate) as lastPub
   FROM articles
@@ -199,8 +221,8 @@ async function fetchSingleSource(source: RssSource): Promise<Article[]> {
     const nowIso = new Date().toISOString();
     const parsedPubDate = toIsoOrNull(item.isoDate) ?? toIsoOrNull(item.pubDate) ?? nowIso;
     const pubDate = parsedPubDate < nowIso ? parsedPubDate : nowIso;
-    const title = item.title?.trim() ?? '(no title)';
-    const description = cleanDesc(item.contentSnippet || item.content || '');
+    const title = htmlToText(item.title ?? '', 300) || '(başlıksız)';
+    const description = htmlToText(item.contentSnippet || item.content || '');
     const coords = extractGeoFromText(`${title} ${description}`);
 
     return {
@@ -215,11 +237,6 @@ async function fetchSingleSource(source: RssSource): Promise<Article[]> {
       lng: coords?.[1] ?? null
     };
   });
-}
-
-function pickUserAgent(source: RssSource, attempt: number): string {
-  if (source.userAgent) return source.userAgent;
-  return USER_AGENTS[attempt % USER_AGENTS.length];
 }
 
 function sleep(ms: number): Promise<void> {
@@ -246,7 +263,21 @@ const FEED_FETCH_TIMEOUT_MS = CONNECT_TIMEOUT_MS + 15_000;
 /** A feed is text; anything this large is a misconfiguration or an attack. */
 const MAX_FEED_BYTES = 5 * 1024 * 1024;
 
-async function fetchFeedText(initialUrl: string, source: RssSource, attempt: number): Promise<string> {
+/**
+ * The charset the server or the XML declaration names; UTF-8 otherwise. Reading
+ * every body as UTF-8 turned the accents of an ISO-8859-1 feed into "�".
+ */
+export function decodeFeedBody(body: Uint8Array, contentType: string | null): string {
+  const head = Buffer.from(body.subarray(0, 200)).toString('latin1');
+  const charset = contentType?.match(/charset=["']?([\w-]+)/i)?.[1] ?? head.match(/encoding=["']([\w-]+)["']/i)?.[1] ?? 'utf-8';
+  try {
+    return new TextDecoder(charset).decode(body);
+  } catch {
+    return new TextDecoder().decode(body);
+  }
+}
+
+async function fetchFeedText(initialUrl: string, source: RssSource): Promise<string> {
   let currentUrl = initialUrl;
   let redirectCount = 0;
   const MAX_REDIRECTS = 4;
@@ -265,7 +296,7 @@ async function fetchFeedText(initialUrl: string, source: RssSource, attempt: num
     try {
       const response = await safeFetch(currentUrl, {
         headers: {
-          'User-Agent': pickUserAgent(source, attempt),
+          'User-Agent': source.userAgent ?? USER_AGENT,
           Accept: 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, text/html;q=0.5',
           'Accept-Language': 'en-US,en;q=0.8,tr;q=0.6',
           'Cache-Control': 'no-cache'
@@ -290,9 +321,13 @@ async function fetchFeedText(initialUrl: string, source: RssSource, attempt: num
 
       if (response.status === 403) {
         feedMetrics.feed_fetch_403_total += 1;
-        throw new Error(`HTTP 403 for ${source.name}`);
+        throw new PermanentFeedError(`HTTP 403 for ${source.name}`);
       }
-      if (!response.ok) throw new Error(`HTTP ${response.status} for ${source.name}`);
+      if (!response.ok) {
+        const message = `HTTP ${response.status} for ${source.name}`;
+        const retryable = response.status >= 500 || response.status === 408;
+        throw retryable ? new Error(message) : new PermanentFeedError(message);
+      }
 
       // Checked before reading the body: a declared length lets us refuse without
       // buffering. The post-read check below covers a response that omits it or
@@ -302,12 +337,16 @@ async function fetchFeedText(initialUrl: string, source: RssSource, attempt: num
         throw new Error(`Feed too large for ${source.name}: ${declaredLength} bytes`);
       }
 
-      const text = await response.text();
-      if (text.length > MAX_FEED_BYTES) {
-        throw new Error(`Feed too large for ${source.name}: ${text.length} bytes`);
+      // Counted while it arrives: text() would buffer an endless body first and
+      // measure it afterwards.
+      const chunks: Uint8Array[] = [];
+      let received = 0;
+      for await (const chunk of (response.body ?? []) as AsyncIterable<Uint8Array>) {
+        received += chunk.byteLength;
+        if (received > MAX_FEED_BYTES) throw new Error(`Feed too large for ${source.name}: over ${MAX_FEED_BYTES} bytes`);
+        chunks.push(chunk);
       }
-
-      return text;
+      return decodeFeedBody(Buffer.concat(chunks), response.headers.get('content-type'));
     } finally {
       clearTimeout(timeout);
     }
@@ -342,6 +381,15 @@ export function isHtmlPayload(text: string): boolean {
   return head.startsWith('<!doctype html') || head.startsWith('<html');
 }
 
+async function parseFeed(payload: string) {
+  try {
+    return await parser.parseString(payload);
+  } catch (error) {
+    feedMetrics.feed_parse_error_total += 1;
+    throw error;
+  }
+}
+
 async function fetchWithFallback(source: RssSource) {
   const urls = [source.url, ...(source.fallbackUrls ?? [])];
   const ATTEMPTS_PER_URL = 2;
@@ -353,14 +401,20 @@ async function fetchWithFallback(source: RssSource) {
     for (let attempt = 0; attempt < ATTEMPTS_PER_URL; attempt++) {
       tries++;
       try {
-        const payload = await fetchFeedText(url, source, attempt);
+        const payload = await fetchFeedText(url, source);
         if (isBlockedHtml(payload)) throw new Error(`Blocked payload for ${source.name}`);
         if (isHtmlPayload(payload)) {
           throw new Error(`Non-feed HTML payload for ${source.name} at ${url}`);
         }
-        return parser.parseString(payload);
+        // Awaited: returned bare, a parse failure left this try block and skipped
+        // the retry, the fallback URL and the source's health record.
+        return await parseFeed(payload);
       } catch (error) {
         lastError = error;
+        if (error instanceof PermanentFeedError) {
+          tries += ATTEMPTS_PER_URL - attempt - 1;
+          break;
+        }
         // No backoff after the final try: there is nothing left to back off
         // for, and the delay was charged to every caller of a dead source.
         if (tries < totalTries) {
@@ -372,14 +426,12 @@ async function fetchWithFallback(source: RssSource) {
 
   const state = getSourceState(source.name);
   state.failCount += 1;
-  state.lastError = String(lastError);
+  state.lastError = lastError instanceof Error ? lastError.message : String(lastError);
   if (state.failCount >= 3) {
     state.openUntil = Date.now() + 10 * 60_000;
   }
 
-  const message = String(lastError);
-  if (message.includes('parse') || message.includes('XML')) feedMetrics.feed_parse_error_total += 1;
-  throw new Error(message);
+  throw new Error(state.lastError, { cause: lastError });
 }
 
 export async function fetchAllFeeds(): Promise<FetchResult> {
@@ -387,6 +439,7 @@ export async function fetchAllFeeds(): Promise<FetchResult> {
 
   const allArticles: Article[] = [];
   const failedSources: RssSource[] = [];
+  const stillFailed: string[] = [];
 
   firstPass.forEach((result, i) => {
     if (result.status === 'fulfilled') {
@@ -400,8 +453,9 @@ export async function fetchAllFeeds(): Promise<FetchResult> {
   if (failedSources.length > 0) {
     await new Promise((r) => setTimeout(r, 1_000));
     const retryPass = await Promise.allSettled(failedSources.map((src) => fetchSingleSource(src)));
-    retryPass.forEach((result) => {
+    retryPass.forEach((result, i) => {
       if (result.status === 'fulfilled') allArticles.push(...result.value);
+      else stillFailed.push(failedSources[i].name);
     });
   }
 
@@ -409,7 +463,8 @@ export async function fetchAllFeeds(): Promise<FetchResult> {
   return {
     sourcesScanned: RSS_SOURCES.length,
     newArticles: insertedRows.length,
-    insertedArticles: insertedRows
+    insertedArticles: insertedRows,
+    failedSources: stillFailed
   };
 }
 
@@ -418,9 +473,59 @@ export function saveArticles(articles: Article[]): Article[] {
   // resolveConflict() pass randomised any coordinate within 0.3° of an existing
   // one, compounding geoExtract's jitter to ~150km of drift, and polluted its
   // own conflict set with articles that INSERT OR IGNORE then discarded.
-  const insertedRows = insertManyArticles(articles);
-  cleanupStmt.run();
+  //
+  // Anything older than the retention window would be deleted by the cleanup
+  // below in the same call.
+  const cutoff = retentionCutoff();
+  const insertedRows = insertManyArticles(articles.filter((a) => !a.pubDate || a.pubDate >= cutoff));
+  cleanupStmt.run(cutoff);
   return insertedRows;
+}
+
+const ARTICLE_COLUMNS = 'id, guid, title, description, link, pubDate, source, category, aiSummary, lat, lng, theatreScore, createdAt';
+
+type ArticleRow = Article & { theatreScore: number | null };
+
+/** What every client sees of an article, over HTTP and over the socket alike. */
+function presentArticle(row: ArticleRow, corroboration: Map<number, number>) {
+  const { theatreScore, ...article } = row;
+  const corroborationCount = corroboration.get(row.id as number) ?? 1;
+  return {
+    ...article,
+    aiSummary: row.aiSummary && validateTurkishOutput(row.aiSummary).valid ? row.aiSummary : undefined,
+    inTheatre: row.lat != null && row.lng != null && (theatreScore === null || theatreScore >= THEATRE_THRESHOLD),
+    corroborationCount,
+    ...computeReliability({ source: row.source, title: row.title, description: row.description, pubDate: row.pubDate, corroborationCount })
+  };
+}
+
+export type PresentedArticle = ReturnType<typeof presentArticle>;
+
+export function presentArticles(rows: unknown[]): PresentedArticle[] {
+  const corroboration = corroborationByArticle();
+  return (rows as ArticleRow[]).map((row) => presentArticle(row, corroboration));
+}
+
+/** Articles by id, in the given order; unknown ids are skipped. */
+export function getArticlesByIds(ids: number[]): PresentedArticle[] {
+  if (ids.length === 0) return [];
+  const byId = db.prepare(`SELECT ${ARTICLE_COLUMNS} FROM articles WHERE id = ?`);
+  return presentArticles(ids.map((id) => byId.get(id)).filter((row) => row !== undefined));
+}
+
+export function getBookmarkedArticles(): PresentedArticle[] {
+  return presentArticles(
+    db
+      .prepare(`SELECT ${ARTICLE_COLUMNS} FROM articles WHERE id IN (SELECT articleId FROM bookmarks) ORDER BY pubDate DESC, id DESC`)
+      .all()
+  );
+}
+
+/** Newest theatre stories, for the map. */
+export function getMapArticles(limit: number): PresentedArticle[] {
+  return presentArticles(
+    db.prepare(`SELECT ${ARTICLE_COLUMNS} FROM articles WHERE ${THEATRE_SQL} ORDER BY pubDate DESC, id DESC LIMIT ?`).all(limit)
+  );
 }
 
 /** Escape the characters LIKE treats as wildcards, for use with ESCAPE '\'. */
@@ -450,37 +555,31 @@ export function getArticles(opts: GetArticlesOpts = {}) {
     // Escape LIKE's own wildcards. Without this, searching for "100%" matched
     // every article (the trailing % is a wildcard), and "_" matched any single
     // character — a search that silently answers a different question.
-    conditions.push("(title LIKE @search ESCAPE '\\' OR description LIKE @search ESCAPE '\\')");
-    params.search = `%${escapeLikePattern(opts.search)}%`;
+    //
+    // fold_tr on both sides, so "iran" finds "İran": SQLite's LIKE only folds
+    // ASCII. The source name and the Turkish summary are part of what the
+    // reader sees, so they are searched too.
+    conditions.push(
+      "(fold_tr(title) LIKE @search ESCAPE '\\' OR fold_tr(description) LIKE @search ESCAPE '\\' OR fold_tr(aiSummary) LIKE @search ESCAPE '\\' OR fold_tr(source) LIKE @search ESCAPE '\\')"
+    );
+    params.search = `%${escapeLikePattern(foldTurkish(opts.search))}%`;
   }
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
   const rows = db
     .prepare(
-      `SELECT id, guid, title, description, link, pubDate, source, category, aiSummary, lat, lng, createdAt
+      `SELECT ${ARTICLE_COLUMNS}
        FROM articles ${where}
-       ORDER BY pubDate DESC, createdAt DESC
+       ORDER BY pubDate DESC, id DESC
        LIMIT @limit OFFSET @offset`
     )
     .all({ ...params, limit, offset });
 
   const totalRow = db.prepare(`SELECT COUNT(*) as total FROM articles ${where}`).get(params) as { total: number };
 
-  const enriched = (rows as Article[]).map((row) => {
-    const safeSummary = row.aiSummary && validateTurkishOutput(row.aiSummary).valid ? row.aiSummary : undefined;
-    const reliability = computeReliability({
-      source: row.source,
-      title: row.title,
-      description: row.description,
-      pubDate: row.pubDate,
-      corroborationCount: 1
-    });
-    return { ...row, aiSummary: safeSummary, ...reliability };
-  });
-
   return {
-    data: enriched,
+    data: presentArticles(rows),
     total: totalRow.total,
     limit,
     offset

@@ -712,7 +712,12 @@ describe("backup routes (/api/backup)", () => {
 
     expect(res.status).toBe(201);
     expect(res.body).toHaveProperty("ok", true);
-    expect(res.body).toHaveProperty("backupPath");
+    expect(res.body).toHaveProperty("filename");
+    // An absolute path names the machine's user, and the list needs no key.
+    expect(JSON.stringify(res.body)).not.toMatch(/[\\/]backups|backupPath|metadataPath/);
+    const list = await request(app).get("/api/backup/list");
+    expect(list.body.backups[0]).toHaveProperty("filename");
+    expect(JSON.stringify(list.body)).not.toMatch(/filePath|metadataPath/);
     expect(res.body).toHaveProperty("sha256Checksum");
     expect(res.body).toHaveProperty("metadata");
     expect(res.body.metadata).toHaveProperty("integrityCheckStatus", "ok");

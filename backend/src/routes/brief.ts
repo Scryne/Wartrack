@@ -55,23 +55,16 @@ const TREND_WORD = {
 const BRIEF_CACHE_TTL_MS = 90_000;
 const BRIEF_MODEL_ENABLED = (process.env.BRIEF_MODEL_ENABLED ?? "0") === "1";
 
-let briefCache: {
-  key: string;
-  brief: string;
-  model: string;
-  modelName?: string;
-  generatedAt: string;
-  expiresAt: number;
-} | null = null;
+let briefCache: { key: string; response: BriefResponse; expiresAt: number } | null = null;
 
 const RELEVANCE_PATTERNS: RegExp[] = [
-  /iran|israil|israel|gaza|hamas|hezbollah|hizbullah|idf|tehran|hormuz|kizildeniz|red sea|syria|suriye|lebanon|lubnan|iraq|yemen|hus[ie]/i,
-  /strike|attack|missile|drone|airstrike|raid|bomb|intercept|rocket|saldiri|taarruz|fuze|ih[aı]/i,
-  /ceasefire|ateskes|talks|gorusme|diploma|sanction|yaptirim|mobilization|deployment|sevk|evacuation|tahliye/i
+  /\biran|israil|israel|gaza|hamas|hezbollah|hizbullah|\bidf\b|tehran|hormuz|k[ıi]z[ıi]ldeniz|red sea|syria|suriye|lebanon|l[üu]bnan|\biraq|yemen|\bh[uo][ust]/i,
+  /strike|attack|missile|drone|\braid|bomb|intercept|rocket|sald[ıi]r[ıi]|taarruz|f[üu]ze|\b[sş]?iha\b/i,
+  /ceasefire|ate[şs]kes|\btalks\b|g[öo]r[üu][şs]me|diploma|sanction|yapt[ıi]r[ıi]m|mobilization|deployment|\bsevk|evacuation|tahliye/i
 ];
 
 const NOISE_PATTERNS: RegExp[] = [
-  /f1|formula 1|oscars|grammy|movie|cinema|football|soccer|tennis|celebrity|fashion|music/i
+  /\b(?:f1|formula 1|oscars|grammys?|movies?|cinema|football|soccer|tennis|celebrity|fashion|music(?:al)?)\b/i
 ];
 
 const BRIEF_HEADINGS = {
@@ -286,7 +279,7 @@ function buildRuleBasedBrief(allArticles: BriefArticleRow[]): string {
 
   const measured = measureContext();
   const critical = measured.critical ?? NO_CRITICAL_TEXT;
-  const trend = `Olay sayısı ${measured.direction}: son 6 saatte ${measured.recent}, önceki 6 saatte ${measured.prior} olay. Bu bölüm model kapalıyken yalnız sayımlardan üretilir; yorum içermez.`;
+  const trend = `Olay sayısı ${measured.direction}: son 6 saatte ${measured.recent}, önceki 6 saatte ${measured.prior} olay.`;
 
   return `${BRIEF_HEADINGS.summary}
 - ${bullets.join("\n- ")}
@@ -343,45 +336,42 @@ const briefRateLimit = rateLimit({
   message: "Durum özeti istekleri sınırlandırıldı. Lütfen biraz sonra tekrar deneyin."
 });
 
-briefRouter.post("/", briefRateLimit, asyncRoute(async (req, res) => {
-  const articles = getRecentArticlesStmt.all() as BriefArticleRow[];
-  const force = Boolean(req.body?.force);
-  const cacheKey = makeBriefCacheKey(articles);
-  const now = Date.now();
+type BriefModel = "ollama" | "gemini" | "rule" | "none";
 
-  if (!force && briefCache && briefCache.key === cacheKey && briefCache.expiresAt > now) {
-    return res.json({ brief: briefCache.brief, model: briefCache.model, modelName: briefCache.modelName, generatedAt: briefCache.generatedAt, cached: true });
-  }
+interface BriefResponse {
+  brief: string;
+  model: BriefModel;
+  modelName?: string;
+  /** Set when a model is enabled but none gave a usable answer. */
+  modelFailed?: boolean;
+  generatedAt: string;
+}
 
-  if (articles.length === 0) {
-    const response = {
-      brief: `${BRIEF_HEADINGS.summary}
-- Son 6 saatte analiz edilecek haber bulunamadı.
+const BRIEF_PROVIDERS: Array<{ model: BriefModel; modelName: string; available: () => boolean; generate: (prompt: string) => Promise<string> }> = [
+  { model: "ollama", modelName: OLLAMA_MODEL, available: () => true, generate: ollamaBrief },
+  { model: "gemini", modelName: GEMINI_MODEL, available: () => getGeminiModel() !== null, generate: geminiBrief }
+];
+
+function buildEmptyBrief(): string {
+  const measured = measureContext();
+  return `${BRIEF_HEADINGS.summary}
+- Son 6 saatte bölgeyle ilgili haber gelmedi.
 
 ${BRIEF_HEADINGS.critical}
-Kritik düzeyde olay tespit edilmedi.
+${measured.critical ?? NO_CRITICAL_TEXT}
 
 ${BRIEF_HEADINGS.trend}
-Veri akışı olmadığı için trend statik görünüyor.`,
-      model: "none",
-      generatedAt: new Date().toISOString()
-    };
-    briefCache = { key: cacheKey, ...response, expiresAt: now + BRIEF_CACHE_TTL_MS };
-    return res.json(response);
-  }
+Olay sayısı ${measured.direction}: son 6 saatte ${measured.recent}, önceki 6 saatte ${measured.prior} olay.`;
+}
 
-  // Not passed through ensureBriefSections: that gate exists for model output.
-  // The rule brief is composed here from summaries that each passed the
-  // Turkish check, plus a quoted source headline, which the whole-text language
-  // check would reject and replace with a placeholder.
+async function generateBrief(articles: BriefArticleRow[]): Promise<BriefResponse> {
+  const stamp = () => new Date().toISOString();
+  if (articles.length === 0) return { brief: buildEmptyBrief(), model: "none", generatedAt: stamp() };
+
+  // Composed here from summaries that each passed the Turkish check, plus a
+  // quoted source headline, which a whole-text language check would reject.
   const ruleBrief = normalizeBrief(buildRuleBasedBrief(articles));
-  const generatedAt = new Date().toISOString();
-
-  if (!BRIEF_MODEL_ENABLED) {
-    const response = { brief: ruleBrief, model: "rule", generatedAt };
-    briefCache = { key: cacheKey, ...response, expiresAt: now + BRIEF_CACHE_TTL_MS };
-    return res.json(response);
-  }
+  if (!BRIEF_MODEL_ENABLED) return { brief: ruleBrief, model: "rule", generatedAt: stamp() };
 
   // The most relevant stories only, title plus summary. All 80 with their
   // descriptions overflowed the model's context window, and the answer came
@@ -397,34 +387,45 @@ Veri akışı olmadığı için trend statik görünüyor.`,
     .join("\n");
 
   const measured = measureContext();
-  const BRIEF_PROMPT = `Son 6 saatte bölgeden gelen haberler aşağıda. En önemli 3-4 gelişmeyi madde madde, Türkçe yaz.
+  const prompt = `Son 6 saatte bölgeden gelen haberler aşağıda. En önemli 3-4 gelişmeyi madde madde, Türkçe yaz.
 
 HABERLER:
 ${context}
 `;
 
-  try {
-    const result = await ollamaBrief(BRIEF_PROMPT);
-      const modelBrief = composeModelBrief(result, measured);
-      const response = { brief: modelBrief, model: "ollama", modelName: OLLAMA_MODEL, generatedAt: new Date().toISOString() };
-      briefCache = { key: cacheKey, ...response, expiresAt: now + BRIEF_CACHE_TTL_MS };
-      return res.json(response);
-    } catch (err) {
-      console.warn("[AI Brief] Ollama failed:", err instanceof Error ? err.message : err);
-
+  for (const provider of BRIEF_PROVIDERS) {
+    if (!provider.available()) continue;
     try {
-      const result = await geminiBrief(BRIEF_PROMPT);
-      const modelBrief = composeModelBrief(result, measured);
-      const response = { brief: modelBrief, model: "gemini", modelName: GEMINI_MODEL, generatedAt: new Date().toISOString() };
-      briefCache = { key: cacheKey, ...response, expiresAt: now + BRIEF_CACHE_TTL_MS };
-      return res.json(response);
-    } catch (fallbackErr) {
-      console.error("[AI Brief] Gemini failed:", fallbackErr instanceof Error ? fallbackErr.message : fallbackErr);
-      const response = { brief: ruleBrief, model: "rule", generatedAt: new Date().toISOString() };
-      briefCache = { key: cacheKey, ...response, expiresAt: now + BRIEF_CACHE_TTL_MS };
-      return res.json(response);
+      const brief = composeModelBrief(await provider.generate(prompt), measured);
+      return { brief, model: provider.model, modelName: provider.modelName, generatedAt: stamp() };
+    } catch (err) {
+      console.warn(`[AI Brief] ${provider.model} failed:`, err instanceof Error ? err.message : err);
     }
   }
+  return { brief: ruleBrief, model: "rule", modelFailed: true, generatedAt: stamp() };
+}
+
+/** Requests that arrive while a brief is being written wait for that one. */
+let pendingBrief: Promise<BriefResponse> | null = null;
+
+briefRouter.post("/", briefRateLimit, asyncRoute(async (req, res) => {
+  const articles = getRecentArticlesStmt.all() as BriefArticleRow[];
+  const force = req.body?.force === true;
+  const key = makeBriefCacheKey(articles);
+
+  if (!force && briefCache && briefCache.key === key && briefCache.expiresAt > Date.now()) {
+    return res.json({ ...briefCache.response, cached: true });
+  }
+
+  pendingBrief ??= generateBrief(articles)
+    .then((response) => {
+      briefCache = { key, response, expiresAt: Date.now() + BRIEF_CACHE_TTL_MS };
+      return response;
+    })
+    .finally(() => {
+      pendingBrief = null;
+    });
+  return res.json(await pendingBrief);
 }));
 
 export default briefRouter;

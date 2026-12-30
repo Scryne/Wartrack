@@ -375,6 +375,17 @@ const MIGRATIONS: Migration[] = [
         ALTER TABLE articles ADD COLUMN theatreModel TEXT;
       `);
     }
+  },
+
+  {
+    version: 9,
+    name: "article_summary_attempts",
+    up: (database) => {
+      // An article whose summary keeps failing the checks was retried every
+      // minute for its whole life, four model calls at a time, and twenty such
+      // articles filled the batch and starved the rest.
+      database.exec("ALTER TABLE articles ADD COLUMN summaryAttempts INTEGER NOT NULL DEFAULT 0");
+    }
   }
 ];
 

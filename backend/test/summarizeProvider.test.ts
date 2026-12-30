@@ -82,7 +82,7 @@ describe("summarizer success path (stubbed Ollama)", () => {
 
     const result = await summarizeArticle(103, SOURCE);
 
-    expect(result).toEqual({ summary: "", model: "none" });
+    expect(result).toEqual({ summary: "", model: "none", reason: "rejected" });
     expect(calls).toHaveLength(2);
   });
 

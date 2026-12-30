@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express";
 import {
+  BackupInProgressError,
   createBackup,
   listBackups,
   restoreBackup,
@@ -11,6 +12,15 @@ import { rateLimit } from "../lib/rateLimit";
 import { asyncRoute } from "../lib/http";
 
 const router = Router();
+
+/**
+ * What a client may see of a snapshot. The file paths stay out: the list is
+ * readable without a key, and an absolute path names the machine's user.
+ */
+function publicBackup(info: BackupFileInfo) {
+  const { filename, sizeBytes, createdAt, sha256Checksum, schemaVersion } = info;
+  return { filename, sizeBytes, createdAt, sha256Checksum, schemaVersion };
+}
 
 // Mutating endpoints are already gated by requireApiKey at the router level in routes/index.ts.
 // In addition, snapshot creation is rate-limited to avoid I/O starvation.
@@ -30,7 +40,7 @@ router.get("/list", (_req: Request, res: Response) => {
     return res.json({
       ok: true,
       total: backups.length,
-      backups
+      backups: backups.map(publicBackup)
     });
   } catch (err) {
     console.error("[BACKUP] GET /list error:", err);
@@ -50,12 +60,20 @@ router.post(
       const result: BackupResult = await createBackup();
       return res.status(201).json({
         ok: true,
-        ...result
+        filename: result.filename,
+        sizeBytes: result.sizeBytes,
+        sha256Checksum: result.sha256Checksum,
+        createdAt: result.createdAt,
+        integrityOk: result.integrityOk,
+        prunedCount: result.prunedCount,
+        metadata: result.metadata
       });
     } catch (err) {
       console.error("[BACKUP] POST /create error:", err);
-      const errorMessage = err instanceof Error ? err.message : "Yedek oluşturulamadı.";
-      return res.status(500).json({ message: errorMessage });
+      if (err instanceof BackupInProgressError) {
+        return res.status(409).json({ message: "Başka bir yedek alınıyor; bitince yeniden deneyin." });
+      }
+      return res.status(500).json({ message: "Yedek oluşturulamadı. Ayrıntı sunucu günlüğünde." });
     }
   })
 );
@@ -85,7 +103,7 @@ router.post(
 
     try {
       const result: RestoreResult = restoreBackup(backupPath);
-      return res.json(result);
+      return res.json({ ok: result.ok, sha256Verified: result.sha256Verified });
     } catch (err) {
       console.error("[BACKUP] POST /restore error:", err);
       const errorMessage = err instanceof Error ? err.message : "Geri yükleme başarısız oldu.";
@@ -93,7 +111,11 @@ router.post(
         errorMessage.includes("PATH TRAVERSAL") ||
         errorMessage.includes("Invalid backup path") ||
         errorMessage.includes("does not exist");
-      return res.status(isClientError ? 400 : 500).json({ message: errorMessage });
+      // Integrity errors quote the file's absolute path; the known rejections do not.
+      const isKnown = isClientError || errorMessage.startsWith("FAIL-CLOSED");
+      return res
+        .status(isClientError ? 400 : 500)
+        .json({ message: isKnown ? errorMessage : "Geri yükleme başarısız oldu. Ayrıntı sunucu günlüğünde." });
     }
   }
 );

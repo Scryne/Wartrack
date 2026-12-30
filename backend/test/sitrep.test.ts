@@ -10,9 +10,10 @@ describe("GET /api/events/sitrep", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers["content-type"]).toContain("text/markdown");
-    expect(res.text).toContain("WARTRACKER STRATEJİK & OPERASYONEL DURUM RAPORU (SITREP V2)");
-    expect(res.text).toContain("YÖNETİCİ ÖZETİ & TEHDİT SÜRÜCÜLERİ");
-    expect(res.text).toContain("DÖNEMSEL DEĞİŞİM & İSTİHBARAT DELTASI");
+    expect(res.text).toContain("# Wartracker durum raporu");
+    expect(res.text).toContain("## Seviyenin gerekçesi");
+    expect(res.text).toContain("## Önceki 24 saate göre");
+    expect(res.text).toContain("## Kritik olaylar");
   });
 
   it("returns a structured JSON situation report with delta and clusters when format=json is requested", async () => {

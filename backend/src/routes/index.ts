@@ -10,6 +10,7 @@ import { requireApiKey } from "../lib/auth";
 
 import db from "../db";
 import { jobMetrics } from "../lib/jobMetrics";
+import { getIngestStatus } from "../services/ingest.service";
 import { listBackups } from "../services/backup.service";
 
 const router = Router();
@@ -81,6 +82,7 @@ router.get("/diagnostics", (_req, res) => {
       heapUsedMb: Number((mem.heapUsed / (1024 * 1024)).toFixed(2))
     },
     jobs: jobMetrics,
+    ingest: getIngestStatus(),
     backups: {
       total: backupCount,
       lastBackupAt

@@ -1,20 +1,12 @@
 import { Router } from 'express';
 import db from '../db';
+import { getBookmarkedArticles } from '../services/rss.service';
 
 const router = Router();
 
 router.get('/', (_req, res) => {
   try {
-    const rows = db
-      .prepare(
-        `SELECT a.id, a.guid, a.title, COALESCE(a.description, '') AS description,
-                a.link, a.pubDate, a.source, a.category, a.aiSummary
-         FROM bookmarks b
-         JOIN articles a ON a.id = b.articleId
-         ORDER BY a.pubDate DESC`
-      )
-      .all();
-    res.json(rows);
+    res.json(getBookmarkedArticles());
   } catch (err) {
     console.error('[BOOKMARKS] GET /api/bookmarks error:', err);
     res.status(500).json({ message: 'Bookmarks could not be retrieved.' });

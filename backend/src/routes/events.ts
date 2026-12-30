@@ -1,58 +1,24 @@
 import { Router, Request, Response } from "express";
 import db from "../db";
-import { sqliteIsoNow } from "../lib/time";
-import { THEATRE_SQL } from "../services/relevance.service";
+import { sqliteIsoNow, startOfIstanbulDay } from "../lib/time";
+import { detectSeverity } from "../lib/severity";
+import { autoExtractEvents, eventTimeFromPubDate } from "../services/eventExtraction.service";
+import { clusterRecentEvents } from "../services/corroboration.service";
+import { computeExplainableThreat } from "../services/threat.service";
+import { buildSitRep, formatSitRepMarkdown } from "../services/sitrep.service";
+import { announceThreatChange } from "../services/ingest.service";
 import { QueryParamError, optionalInt, optionalString } from "../lib/queryParams";
 
 const router = Router();
 
-/* ───────────────── KEYWORD → SEVERITY MAP ───────────────── */
-
-const KEYWORD_SEVERITY: [RegExp, number][] = [
-  [/nuclear|nükleer|reactor|uranium enrichment|atom/i, 5],
-  // "intercept" only counts next to a projectile: on its own it also matched
-  // police stories ("Illegal Negev camel race intercepted") as severity 4.
-  [/ballistic|missile|füze|rocket|drone strike|airstrike|air strike|intercept\w*\b[^.]{0,60}\b(?:drone|projectile|uav)|(?:drone|projectile|uav)s?\b[^.]{0,60}\bintercept/i, 4],
-  [/attack|saldırı|raid|clash|çatışma|explosion|patlama/i, 3],
-  [/movement|deployment|mobilization|intikal|hareket/i, 2],
-];
-
-function detectSeverity(text: string): number {
-  for (const [re, sev] of KEYWORD_SEVERITY) {
-    if (re.test(text)) return sev;
-  }
-  return 1;
-}
-
 /* ───────────────── PREPARED STATEMENTS ───────────────── */
 
-// INSERT OR IGNORE: events.articleId carries a UNIQUE partial index, and the
-// "not yet linked" check in autoExtractEvents is a check-then-act that races
-// against a concurrent cron run. Without this, the constraint violation throws
-// and aborts the remaining articles in the batch.
 const insertEventStmt = db.prepare(`
-  INSERT OR IGNORE INTO events (articleId, type, title, description, severity, source, lat, lng)
+  INSERT INTO events (articleId, type, title, description, severity, source, lat, lng)
   VALUES (@articleId, @type, @title, @description, @severity, @source, @lat, @lng)
 `);
 
-// Auto-extracted events are dated by when the source says it happened, not by
-// when this process read the feed. Ingestion time made every backlog look like
-// a live attack: after the dashboard had been off for a month, one catch-up RSS
-// cycle dated 33 old stories "last hour" and the threat meter read 5 / KRİTİK.
-const insertAutoEventStmt = db.prepare(`
-  INSERT OR IGNORE INTO events (articleId, type, title, description, severity, source, lat, lng, createdAt)
-  VALUES (@articleId, @type, @title, @description, @severity, @source, @lat, @lng, @createdAt)
-`);
-
-/** An article's publication time, never later than now (feeds misdate items). */
-export function eventTimeFromPubDate(pubDate: string | null, now: Date = new Date()): string {
-  const nowIso = now.toISOString();
-  if (!pubDate) return nowIso;
-  const parsed = new Date(pubDate);
-  if (Number.isNaN(parsed.getTime())) return nowIso;
-  const iso = parsed.toISOString();
-  return iso < nowIso ? iso : nowIso;
-}
+export { autoExtractEvents, eventTimeFromPubDate };
 
 const deleteEventStmt = db.prepare(`DELETE FROM events WHERE id = @id`);
 
@@ -163,6 +129,12 @@ router.get("/", (req: Request, res: Response) => {
     // minSeverity used to bind Number("abc") === NaN, which SQLite compares as
     // NULL: the filter matched nothing and the caller got an empty list with a
     // 200, indistinguishable from "no such events".
+    if (req.query.hours !== undefined) {
+      const hours = optionalInt(req.query.hours, "hours", { fallback: 24, min: 1, max: 168 });
+      conditions.push("createdAt > @since");
+      params.since = new Date(Date.now() - hours * 3_600_000).toISOString();
+    }
+
     if (req.query.minSeverity !== undefined) {
       conditions.push("CAST(severity AS INTEGER) >= @minSeverity");
       params.minSeverity = optionalInt(req.query.minSeverity, "minSeverity", {
@@ -176,8 +148,9 @@ router.get("/", (req: Request, res: Response) => {
 
     const rows = db
       .prepare(
-        `SELECT * FROM events ${where}
-         ORDER BY createdAt DESC
+        `SELECT events.*, (SELECT link FROM articles a WHERE a.id = events.articleId) AS link
+         FROM events ${where}
+         ORDER BY createdAt DESC, id DESC
          LIMIT @limit OFFSET @offset`
       )
       .all({ ...params, limit, offset });
@@ -221,6 +194,7 @@ router.post("/", (req: Request, res: Response) => {
     if (io) {
       io.emit("event:new", inserted);
       io.emit("stats:update");
+      announceThreatChange(io);
     }
 
     res.status(201).json(inserted);
@@ -249,7 +223,11 @@ router.delete("/:id", (req: Request, res: Response) => {
     }
 
     const io = req.app.get("io");
-    if (io) io.emit("stats:update");
+    if (io) {
+      io.emit("event:deleted", { id });
+      io.emit("stats:update");
+      announceThreatChange(io);
+    }
 
     res.json({ ok: true });
   } catch (err) {
@@ -259,83 +237,6 @@ router.delete("/:id", (req: Request, res: Response) => {
 });
 
 /* ───────────────── POST /api/events/auto ───────────────── */
-
-export function autoExtractEvents(io?: { emit: (ev: string, data?: unknown) => void }): number {
-  // Scan recent articles that are not linked to an event yet
-  const recentArticles = db.prepare(`
-    SELECT id, title, description, source, lat, lng, pubDate
-    FROM articles
-    WHERE createdAt > ${sqliteIsoNow("-2 days")}
-      -- Only stories placed in the theatre become events. Keyword severity on
-      -- world feeds turned "hits back at Trump attack" (a museum dispute in
-      -- Washington) into a regional conflict event.
-      AND ${THEATRE_SQL}
-      AND NOT EXISTS (
-        SELECT 1 FROM events e WHERE e.articleId = articles.id
-      )
-  `).all() as {
-    id: number;
-    title: string;
-    description: string | null;
-    source: string;
-    lat: number | null;
-    lng: number | null;
-    pubDate: string | null;
-  }[];
-
-  const insertedEvents: unknown[] = [];
-
-  // One transaction for the whole batch: a partial apply would otherwise
-  // leave the caller with no record of where it stopped.
-  const extractBatch = db.transaction(() => {
-    for (const article of recentArticles) {
-      const text = `${article.title} ${article.description ?? ""}`;
-      const severity = detectSeverity(text);
-
-      if (severity < 3) {
-        continue;
-      }
-
-      // severity is >= 3 here, so only these two arms are reachable.
-      const type = severity >= 4 ? "kritik" : "çatışma";
-
-      const result = insertAutoEventStmt.run({
-        articleId: article.id,
-        type,
-        title: article.title,
-        description: article.description ?? null,
-        severity: String(severity),
-        source: article.source ?? null,
-        lat: article.lat ?? null,
-        lng: article.lng ?? null,
-        createdAt: eventTimeFromPubDate(article.pubDate),
-      });
-
-      // changes === 0 means OR IGNORE skipped an already-linked article.
-      if (result.changes > 0) {
-        insertedEvents.push(
-          db.prepare("SELECT * FROM events WHERE id = ?").get(result.lastInsertRowid)
-        );
-      }
-    }
-  });
-
-  extractBatch();
-
-  if (io) {
-    for (const inserted of insertedEvents) {
-      io.emit("event:new", inserted);
-    }
-    if (insertedEvents.length > 0) {
-      io.emit("stats:update");
-    }
-  }
-
-  console.info(
-    `[EVENTS] Auto-extract: ${insertedEvents.length} new events from ${recentArticles.length} articles`
-  );
-  return insertedEvents.length;
-}
 
 router.post("/auto", (req: Request, res: Response) => {
   try {
@@ -347,9 +248,6 @@ router.post("/auto", (req: Request, res: Response) => {
     res.status(500).json({ message: "Auto-extraction failed." });
   }
 });
-
-import { clusterRecentEvents, CorroboratedCluster } from "../services/corroboration.service";
-import { computeExplainableThreat, ExplainableThreatAnalysis } from "../services/threat.service";
 
 /* ───────────────── GET /api/events/threat-analysis ───────────────── */
 
@@ -415,226 +313,19 @@ router.get("/timeline", (req: Request, res: Response) => {
   }
 });
 
-/* ───────────────── GET /api/events/sitrep (SitRep V2) ───────────────── */
-
-interface SitRepEventRow {
-  id: number;
-  articleId: number | null;
-  type: string;
-  title: string;
-  description: string | null;
-  severity: string;
-  source: string | null;
-  lat: number | null;
-  lng: number | null;
-  createdAt: string;
-}
-
-interface SitRepPinRow {
-  id: number;
-  lat: number;
-  lng: number;
-  title: string;
-  description: string | null;
-  category: string;
-}
-
-function formatSitRepMarkdownV2(data: {
-  generatedAt: string;
-  hours: number;
-  threatAnalysis: ExplainableThreatAnalysis;
-  articlesCount: number;
-  priorArticlesCount: number;
-  eventsCount: number;
-  priorEventsCount: number;
-  clusters: CorroboratedCluster[];
-  events: SitRepEventRow[];
-  pins: SitRepPinRow[];
-}): string {
-  const critical = data.events.filter((e) => Number(e.severity) >= 4);
-  const conflict = data.events.filter((e) => Number(e.severity) === 3);
-
-  const eventDelta = data.eventsCount - data.priorEventsCount;
-  const eventDeltaStr = eventDelta >= 0 ? `+${eventDelta}` : `${eventDelta}`;
-  const trendLabel =
-    data.threatAnalysis.temporalTrend === "ESCALATING"
-      ? "İVMELENME / YÜKSELİŞ"
-      : data.threatAnalysis.temporalTrend === "DE-ESCALATING"
-        ? "DÜŞÜŞ TRENDİ"
-        : "STABİL";
-
-  let md = `# WARTRACKER STRATEJİK & OPERASYONEL DURUM RAPORU (SITREP V2)
-**Tarih / Saat (UTC):** ${data.generatedAt}
-**Rapor Penceresi:** Son ${data.hours} saatlik operasyonel tiyatro
-**Aktif Tehdit Seviyesi:** SEVİYE ${data.threatAnalysis.threatLevel} — ${data.threatAnalysis.threatLabel} (Trend: ${trendLabel})
-**Kanıt Güvenlik Derecesi:** ${data.threatAnalysis.confidence} GÜVEN
-
----
-
-## 1. YÖNETİCİ ÖZETİ & TEHDİT SÜRÜCÜLERİ
-`;
-
-  for (const driver of data.threatAnalysis.drivers) {
-    md += `- **[${driver.factor}]** ${driver.description}\n`;
-  }
-
-  md += `
----
-
-## 2. DÖNEMSEL DEĞİŞİM & İSTİHBARAT DELTASI (SON ${data.hours}s vs ÖNCEKİ ${data.hours}s)
-- **Haber / Kaynak Akışı:** ${data.articlesCount} makale (Önceki dönem: ${data.priorArticlesCount})
-- **Kaydedilen Olay Sayısı:** ${data.eventsCount} olay (Değişim: **${eventDeltaStr}**)
-- **Kritik Olaylar (Şiddet ≥ 4):** ${critical.length} olay
-- **Doğrulanmış Olay Kümeleri:** ${data.clusters.length} küme
-- **Aktif Taktik Koordinat Noktaları:** ${data.pins.length} pin
-
----
-
-## 3. DOĞRULANMIŞ ÇOK KAYNAKLI OLAY KÜMELERİ & ÇAPRAZ KANIT
-`;
-
-  if (data.clusters.length === 0) {
-    md += "_Bu pencerede çok kaynaklı kümelenmiş olay bulunmuyor._\n\n";
-  } else {
-    for (const cluster of data.clusters.slice(0, 10)) {
-      const conflictTag = cluster.conflictingReports ? " [⚠️ ÇELİŞKİLİ RAPORLAR]" : "";
-      md += `### [${cluster.confidence} GÜVEN] ${cluster.primaryEvent.title}${conflictTag}\n`;
-      md += `- **Kaynaklar (${cluster.independentSourceCount} Bağımsız Kaynak):** ${cluster.sources.join(", ") || "Açık Kaynak"}\n`;
-      md += `- **Zaman Aralığı:** ${cluster.firstReportedAt} → ${cluster.lastReportedAt}\n`;
-      if (cluster.primaryEvent.lat !== null && cluster.primaryEvent.lng !== null) {
-        md += `- **Koordinat:** ${cluster.primaryEvent.lat.toFixed(4)}, ${cluster.primaryEvent.lng.toFixed(4)}\n`;
-      }
-      md += `\n`;
-    }
-  }
-
-  md += `---
-
-## 4. KRİTİK VE YÜKSEK ŞİDDET GELİŞMELERİ (ŞİDDET ≥ 4)
-`;
-
-  if (critical.length === 0) {
-    md += "_Bu pencerede raporlanmış şiddet ≥ 4 kritik olay bulunmuyor._\n\n";
-  } else {
-    for (const ev of critical) {
-      const coordStr =
-        typeof ev.lat === "number" && typeof ev.lng === "number"
-          ? ` [Konum: ${ev.lat.toFixed(4)}, ${ev.lng.toFixed(4)}]`
-          : "";
-      md += `- **[ŞİDDET ${ev.severity}] ${ev.title}** (${ev.source ?? "Açık Kaynak"}${coordStr} · ${ev.createdAt})\n`;
-      if (ev.description) {
-        md += `  > ${ev.description.replace(/\n+/g, " ")}\n`;
-      }
-    }
-    md += "\n";
-  }
-
-  md += `---
-
-## 5. SAHA ÇATIŞMA & HAREKETLİLİK (ŞİDDET 3)
-`;
-
-  if (conflict.length === 0) {
-    md += "_Bu pencerede kaydedilen orta şiddetli çatışma olayı yok._\n\n";
-  } else {
-    for (const ev of conflict.slice(0, 15)) {
-      const coordStr =
-        typeof ev.lat === "number" && typeof ev.lng === "number"
-          ? ` [${ev.lat.toFixed(4)}, ${ev.lng.toFixed(4)}]`
-          : "";
-      md += `- **[${ev.type.toUpperCase()}]** ${ev.title} (${ev.source ?? "Kaynak"}${coordStr})\n`;
-    }
-    if (conflict.length > 15) {
-      md += `  _...ve ${conflict.length - 15} diğer olay._\n`;
-    }
-    md += "\n";
-  }
-
-  md += `---
-
-## 6. İŞARETLENMİŞ TAKTİK VE STRATEJİK NOKTALAR
-`;
-
-  if (data.pins.length === 0) {
-    md += "_Haritada aktif taktik pin bulunmamaktadır._\n";
-  } else {
-    for (const pin of data.pins) {
-      md += `- **[${pin.category.toUpperCase()}] ${pin.title}** (${pin.lat.toFixed(4)}, ${pin.lng.toFixed(4)})\n`;
-      if (pin.description) {
-        md += `  _${pin.description}_\n`;
-      }
-    }
-  }
-
-  md += `\n---\n*Rapor WarTracker Intelligence Engine tarafından kanıta dayalı (grounded) olarak üretilmiştir.*`;
-  return md;
-}
+/* ───────────────── GET /api/events/sitrep ───────────────── */
 
 router.get("/sitrep", (req: Request, res: Response) => {
   try {
     const hours = optionalInt(req.query.hours, "hours", { fallback: 24, min: 1, max: 168 });
     const format = optionalString(req.query.format, "format")?.toLowerCase() === "json" ? "json" : "markdown";
+    const report = buildSitRep(hours);
+    if (format === "json") return res.json(report);
 
-    const cutoffIso = new Date(Date.now() - hours * 3_600_000).toISOString();
-    const priorCutoffIso = new Date(Date.now() - hours * 2 * 3_600_000).toISOString();
-
-    const events = db
-      .prepare(
-        `SELECT id, articleId, type, title, description, severity, source, lat, lng, createdAt
-         FROM events
-         WHERE createdAt > ?
-         ORDER BY CAST(severity AS INTEGER) DESC, createdAt DESC
-         LIMIT 100`
-      )
-      .all(cutoffIso) as SitRepEventRow[];
-
-    const priorEventsCount = (
-      db
-        .prepare(
-          `SELECT COUNT(*) as cnt FROM events
-           WHERE createdAt > ? AND createdAt <= ?`
-        )
-        .get(priorCutoffIso, cutoffIso) as { cnt: number }
-    ).cnt;
-
-    const articlesCountRow = db
-      .prepare(`SELECT COUNT(*) as cnt FROM articles WHERE createdAt > ?`)
-      .get(cutoffIso) as { cnt: number };
-
-    const priorArticlesCountRow = db
-      .prepare(`SELECT COUNT(*) as cnt FROM articles WHERE createdAt > ? AND createdAt <= ?`)
-      .get(priorCutoffIso, cutoffIso) as { cnt: number };
-
-    const pins = db
-      .prepare(`SELECT id, lat, lng, title, description, category FROM pins ORDER BY id DESC LIMIT 50`)
-      .all() as SitRepPinRow[];
-
-    const clusters = clusterRecentEvents(hours);
-    const threatAnalysis = computeExplainableThreat();
-
-    const payload = {
-      generatedAt: new Date().toISOString(),
-      hours,
-      threatAnalysis,
-      threatLevel: threatAnalysis.threatLevel,
-      threatLabel: threatAnalysis.threatLabel,
-      articlesCount: articlesCountRow.cnt,
-      priorArticlesCount: priorArticlesCountRow.cnt,
-      eventsCount: events.length,
-      priorEventsCount,
-      clusters,
-      events,
-      pins
-    };
-
-    if (format === "json") {
-      return res.json(payload);
-    }
-
-    const markdown = formatSitRepMarkdownV2(payload);
+    const stamp = report.generatedAt.slice(0, 16).replace(/[:T]/g, "-");
     res.setHeader("Content-Type", "text/markdown; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename="WARTRACKER-SITREP-${Date.now()}.md"`);
-    return res.send(markdown);
+    res.setHeader("Content-Disposition", `attachment; filename="wartracker-durum-raporu-${stamp}.md"`);
+    return res.send(formatSitRepMarkdown(report));
   } catch (err) {
     if (err instanceof QueryParamError) {
       return res.status(400).json({ message: err.message });
@@ -649,8 +340,8 @@ router.get("/sitrep", (req: Request, res: Response) => {
 router.get("/stats", (_req: Request, res: Response) => {
   try {
     const todayArticles = db
-      .prepare(`SELECT COUNT(*) as cnt FROM articles WHERE date(createdAt) = date(${sqliteIsoNow()})`)
-      .get() as { cnt: number };
+      .prepare("SELECT COUNT(*) as cnt FROM articles WHERE createdAt >= ?")
+      .get(startOfIstanbulDay().toISOString()) as { cnt: number };
 
     const last24hEvents = db
       .prepare(`SELECT COUNT(*) as cnt FROM events WHERE createdAt > ${sqliteIsoNow("-1 day")}`)

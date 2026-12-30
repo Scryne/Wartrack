@@ -145,7 +145,8 @@ const STOPWORDS = new Set([
 ]);
 
 export function extractTokens(str: string): Set<string> {
-  const normalized = normalizeCrossLanguageText(str);
+  // "SAM" is a surface-to-air missile; folded, it is also "Şam" (Damascus).
+  const normalized = normalizeCrossLanguageText(str.replace(/\bSAMs?\b/g, "missile"));
   const canonicalTokens = new Set<string>();
 
   for (const { pattern, canonical } of TACTICAL_SYNONYMS) {
@@ -231,6 +232,20 @@ export function calculateDistanceKm(
   return R * c;
 }
 
+// Agencies are matched as whole words, and the ones whose letters are also a
+// word or a place only in capitals: "sana" inside "Sanaa" turned every Yemen
+// story into one Syrian state agency report, and "sana" is Turkish for "to you".
+const ATTRIBUTIONS: Array<{ key: string; pattern: RegExp }> = [
+  { key: "wire:reuters", pattern: /\breuters\b/i },
+  { key: "wire:ap", pattern: /\b[Aa]ssociated [Pp]ress\b|\bAP(?: News)?\b/ },
+  { key: "wire:afp", pattern: /\bafp\b|\bagence france-presse\b/i },
+  { key: "wire:aa", pattern: /\banadolu (?:ajans|agency)|\bAA:/i },
+  { key: "wire:sana", pattern: /\bSANA\b|\b[Ss]yrian [Aa]rab [Nn]ews [Aa]gency\b|\b[Ss]uriye [Rr]esmi [Aa]jans/ },
+  { key: "wire:tass", pattern: /\btass\b/i },
+  { key: "org:isw", pattern: /\bISW\b|\bunderstandingwar\b|\binstitute for the study of war\b/i },
+  { key: "org:bbc", pattern: /\bbbc\b/i }
+];
+
 /**
  * Resolves true independent sources by identifying primary news wire attributions
  * to avoid counting syndicated duplicate reporting as multiple independent sources.
@@ -242,27 +257,12 @@ export function resolveIndependentSourceCount(
   const attributions: string[] = [];
 
   for (const ev of events) {
-    const text = `${ev.title} ${ev.description ?? ""}`.toLowerCase();
+    const text = `${ev.title} ${ev.description ?? ""}`;
     let primary = ev.source ? normalizeCrossLanguageText(ev.source).trim() : "unknown";
 
     // Detect cited wire agencies in text
-    if (text.includes("reuters")) {
-      primary = "wire:reuters";
-    } else if (text.includes("associated press") || text.includes("ap news") || /\bap\b/.test(text)) {
-      primary = "wire:ap";
-    } else if (text.includes("afp") || text.includes("agence france-presse")) {
-      primary = "wire:afp";
-    } else if (text.includes("anadolu ajans") || text.includes("anadolu agency") || text.includes("aa:")) {
-      primary = "wire:aa";
-    } else if (text.includes("sana") || text.includes("suriye resmi ajans")) {
-      primary = "wire:sana";
-    } else if (text.includes("tass")) {
-      primary = "wire:tass";
-    } else if (text.includes("isw") || text.includes("understandingwar")) {
-      primary = "org:isw";
-    } else if (text.includes("bbc")) {
-      primary = "org:bbc";
-    }
+    const attribution = ATTRIBUTIONS.find(({ pattern }) => pattern.test(text));
+    if (attribution) primary = attribution.key;
 
     attributions.push(primary);
     clusterSet.add(primary);
@@ -585,6 +585,43 @@ export function shouldCorroborateEvents(
   return evaluatePairwiseCorroboration(ev1, ev2).isMatch;
 }
 
+/** One source is a report, not a confirmation. */
+function describeSupport(independentSources: number, speculative: boolean): string {
+  const base = independentSources >= 2 ? `${independentSources} bağımsız kaynak bildiriyor` : "Tek kaynak bildiriyor";
+  return speculative ? `${base}; metinlerde doğrulanmamış iddia ifadesi var.` : `${base}.`;
+}
+
+export function isCorroborated(cluster: Pick<CorroboratedCluster, "independentSourceCount">): boolean {
+  return cluster.independentSourceCount >= 2;
+}
+
+const CORROBORATION_WINDOW_HOURS = 72;
+const CORROBORATION_CACHE_MS = 60_000;
+let articleCorroboration: { stamp: string; expiresAt: number; counts: Map<number, number> } | null = null;
+
+/** Independent source count of the cluster each article's event belongs to. */
+export function corroborationByArticle(): Map<number, number> {
+  const { n, last } = db.prepare("SELECT COUNT(*) AS n, MAX(id) AS last FROM events").get() as { n: number; last: number | null };
+  const stamp = `${n}:${last}`;
+  const now = Date.now();
+  if (articleCorroboration && articleCorroboration.stamp === stamp && articleCorroboration.expiresAt > now) {
+    return articleCorroboration.counts;
+  }
+
+  const articleOfEvent = new Map(
+    (db.prepare("SELECT id, articleId FROM events WHERE articleId IS NOT NULL").all() as { id: number; articleId: number }[]).map((r) => [r.id, r.articleId])
+  );
+  const counts = new Map<number, number>();
+  for (const cluster of clusterRecentEvents(CORROBORATION_WINDOW_HOURS)) {
+    for (const eventId of cluster.eventIds) {
+      const articleId = articleOfEvent.get(eventId);
+      if (articleId !== undefined) counts.set(articleId, cluster.independentSourceCount);
+    }
+  }
+  articleCorroboration = { stamp, expiresAt: now + CORROBORATION_CACHE_MS, counts };
+  return counts;
+}
+
 /**
  * Clusters recent tactical events by geographic proximity, temporal window, and semantic overlap.
  * Uses conservative multi-signal clustering to avoid merging unrelated incidents.
@@ -717,7 +754,7 @@ export function clusterRecentEvents(hours = 24): CorroboratedCluster[] {
       conflictingReports: hasSpeculative && independentSourceCount > 1,
       firstReportedAt: minTime,
       lastReportedAt: maxTime,
-      summary: `${independentSourceCount} bağımsız kaynak kümesi tarafından doğrulandı (${confidence} Güvenirlik).`,
+      summary: describeSupport(independentSourceCount, hasSpeculative),
       algorithmVersion: CORROBORATION_ALGORITHM_VERSION
     };
   });

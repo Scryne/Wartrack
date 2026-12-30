@@ -68,6 +68,10 @@ function validateSetting(key: string, rawValue: unknown): { value?: string; erro
     return { error: "ai.model must be 'ollama' or 'gemini'." };
   }
 
+  if (key === "ai.autoSummarize" || key === "threat.sound") {
+    if (value !== "true" && value !== "false") return { error: `${key} must be true or false.` };
+  }
+
   return { value };
 }
 
@@ -114,7 +118,8 @@ router.put("/:key", settingsWriteRateLimit, (req: Request, res: Response) => {
     upsertStmt.run({ key, value: validation.value });
 
     const io = req.app.get("io");
-    if (io) io.emit("settings:updated", { key, value: validation.value });
+    // Same shape as the bulk update: changed keys to their new values.
+    if (io) io.emit("settings:updated", { [key]: validation.value });
 
     res.json({ ok: true, key, value: validation.value });
   } catch (err) {

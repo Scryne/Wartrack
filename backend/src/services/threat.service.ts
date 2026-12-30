@@ -1,6 +1,6 @@
 import db from "../db";
 import { sqliteIsoNow } from "../lib/time";
-import { clusterRecentEvents } from "./corroboration.service";
+import { clusterRecentEvents, isCorroborated } from "./corroboration.service";
 
 export interface ThreatDriver {
   factor: string;
@@ -85,7 +85,9 @@ export function computeExplainableThreat(): ExplainableThreatAnalysis {
   ).cnt;
 
   const clusters = clusterRecentEvents(24);
-  const highConfidenceClusters = clusters.filter((c) => c.confidence === "HIGH" || c.confidence === "MEDIUM");
+  // Two independent sources or more: a lone report from a well-known
+  // organisation used to count as "corroborated by several sources".
+  const corroborated = clusters.filter(isCorroborated);
 
   const drivers: ThreatDriver[] = [];
 
@@ -96,34 +98,37 @@ export function computeExplainableThreat(): ExplainableThreatAnalysis {
     drivers.push({
       factor: "CRITICAL_BURST_1H",
       weight: 5,
-      description: `Son 1 saatte yoğun kritik olay akışı (${crit1h} olay)`
+      description: `Son 1 saatte ${crit1h} kritik olay`
     });
   } else if (crit1h > 5) {
     threatLevel = 4;
     drivers.push({
       factor: "HIGH_SEVERITY_1H",
       weight: 4,
-      description: `Son 1 saatte yüksek şiddetli olaylar (${crit1h} olay)`
+      description: `Son 1 saatte ${crit1h} kritik olay`
     });
   } else if (crit1h > 2 || crit24h > 8) {
     threatLevel = 3;
     drivers.push({
       factor: "ELEVATED_CONFLICT",
       weight: 3,
-      description: `Bölgesel çatışma hareketliliği (${crit24h} kritik olay / 24s)`
+      description:
+        crit1h > 2
+          ? `Son 1 saatte ${crit1h} kritik olay`
+          : `Son 24 saatte ${crit24h} kritik olay`
     });
   } else if (crit1h > 0 || crit24h > 2) {
     threatLevel = 2;
     drivers.push({
       factor: "MONITORED_TENSION",
       weight: 2,
-      description: `İzlenen gerilim sinyalleri (${crit24h} olay / 24s)`
+      description: crit1h > 0 ? `Son 1 saatte ${crit1h} kritik olay` : `Son 24 saatte ${crit24h} kritik olay`
     });
   } else {
     drivers.push({
       factor: "BASELINE_ACTIVITY",
       weight: 1,
-      description: "Rutin gözlem seviyesi — aktif acil alarm yok"
+      description: crit24h > 0 ? `Son 24 saatte yalnız ${crit24h} kritik olay` : "Son 24 saatte kritik olay yok"
     });
   }
 
@@ -134,14 +139,14 @@ export function computeExplainableThreat(): ExplainableThreatAnalysis {
     drivers.push({
       factor: "FREQUENCY_SPIKE",
       weight: 2,
-      description: `Olay sıklığında ivmelenme (Son 6s: ${recent6h} olay, Önceki 6s: ${prior6h} olay)`
+      description: `Olaylar sıklaşıyor: son 6 saatte ${recent6h}, önceki 6 saatte ${prior6h}`
     });
   } else if (recent6h < prior6h * 0.5 && prior6h >= 4) {
     temporalTrend = "DE-ESCALATING";
     drivers.push({
       factor: "ACTIVITY_DOWNTREND",
       weight: -1,
-      description: `Olay sıklığında düşüş trendi (Son 6s: ${recent6h} olay)`
+      description: `Olaylar seyrekleşiyor: son 6 saatte ${recent6h}, önceki 6 saatte ${prior6h}`
     });
   }
 
@@ -150,20 +155,20 @@ export function computeExplainableThreat(): ExplainableThreatAnalysis {
     drivers.push({
       factor: "GEOGRAPHIC_DISPERSION",
       weight: 2,
-      description: `Olaylar ${distinctLocations} farklı coğrafi noktaya dağılmış durumda`
+      description: `Olaylar ${distinctLocations} ayrı noktada`
     });
   }
 
   // Evidence Confidence
   let confidence: ExplainableThreatAnalysis["confidence"] = "LOW";
-  if (highConfidenceClusters.length >= 3 || (crit1h >= 2 && highConfidenceClusters.length >= 1)) {
+  if (corroborated.length >= 3 || (crit1h >= 2 && corroborated.length >= 1)) {
     confidence = "HIGH";
     drivers.push({
       factor: "CORROBORATED_EVIDENCE",
       weight: 2,
-      description: `${highConfidenceClusters.length} doğrulanmış çok kaynaklı olay kümesi mevcut`
+      description: `${corroborated.length} olay birden fazla bağımsız kaynakta`
     });
-  } else if (highConfidenceClusters.length >= 1 || total24h >= 5) {
+  } else if (corroborated.length >= 1 || total24h >= 5) {
     confidence = "MEDIUM";
   }
 
@@ -179,7 +184,7 @@ export function computeExplainableThreat(): ExplainableThreatAnalysis {
       recent6hCount: recent6h,
       prior6hCount: prior6h,
       activeHotspotsCount: distinctLocations,
-      corroboratedClustersCount: highConfidenceClusters.length
+      corroboratedClustersCount: corroborated.length
     },
     temporalTrend,
     calculatedAt: new Date().toISOString()

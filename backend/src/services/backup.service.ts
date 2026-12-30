@@ -88,9 +88,22 @@ export class LocalFilesystemStorage implements IBackupStorage {
 }
 
 const DEFAULT_BACKUP_DIR = path.join(PROJECT_ROOT, "backups");
+/** Hourly snapshots kept in full. */
 const DEFAULT_RETENTION_COUNT = 7;
+/**
+ * Beyond those, the newest snapshot of each of the last days. Seven hourly
+ * files alone reach back seven hours: a mistake noticed the next morning had
+ * no backup from before it.
+ */
+const DEFAULT_DAILY_RETENTION = 7;
 const APP_VERSION = "0.1.0";
 const CORROBORATION_VERSION = "v2.1-tactical";
+
+export class BackupInProgressError extends Error {
+  constructor() {
+    super("Concurrent backup operation in progress. Operation rejected to prevent race conditions.");
+  }
+}
 
 /** In-process mutex to prevent concurrent backup invocations */
 let isBackupInProgress = false;
@@ -292,7 +305,7 @@ export function extractDatabaseMetadata(activeDb: typeof db): {
  */
 export async function createBackup(options: BackupOptions = {}): Promise<BackupResult> {
   if (isBackupInProgress) {
-    throw new Error("Concurrent backup operation in progress. Operation rejected to prevent race conditions.");
+    throw new BackupInProgressError();
   }
 
   isBackupInProgress = true;
@@ -374,7 +387,8 @@ export async function createBackup(options: BackupOptions = {}): Promise<BackupR
     fs.writeFileSync(metadataPath, JSON.stringify(metadata, null, 2), "utf8");
 
     // 5. Rotate old backups beyond the retention limit
-    const prunedCount = rotateBackups(destDir, retention);
+    const daily = Number(process.env.BACKUP_DAILY_RETENTION ?? DEFAULT_DAILY_RETENTION);
+    const prunedCount = rotateBackups(destDir, retention, Number.isInteger(daily) && daily >= 0 ? daily : DEFAULT_DAILY_RETENTION);
 
     return {
       backupPath: finalPath,
@@ -403,16 +417,26 @@ export async function createBackup(options: BackupOptions = {}): Promise<BackupR
 }
 
 /**
- * Rotates backups in destination directory, keeping the most recent `retentionCount` files.
+ * Rotates backups in destination directory, keeping the most recent `retentionCount` files
+ * and the newest file of each of the last `dailyCount` days.
  * Cleans up companion `.meta.json` files alongside deleted `.db` files.
  */
-export function rotateBackups(destDir: string, retentionCount: number): number {
+export function rotateBackups(destDir: string, retentionCount: number, dailyCount = 0): number {
   if (!fs.existsSync(destDir) || retentionCount <= 0) return 0;
 
   const files = listBackups(destDir);
   if (files.length <= retentionCount) return 0;
 
-  const filesToDelete = files.slice(retentionCount);
+  const keptDays = new Set<string>();
+  const daily = new Set<string>();
+  for (const file of files) {
+    const day = file.createdAt.slice(0, 10);
+    if (keptDays.has(day) || keptDays.size >= dailyCount) continue;
+    keptDays.add(day);
+    daily.add(file.filename);
+  }
+
+  const filesToDelete = files.slice(retentionCount).filter((file) => !daily.has(file.filename));
   let deletedCount = 0;
 
   for (const file of filesToDelete) {
@@ -544,11 +568,22 @@ export function restoreBackup(
   const safetyBackupPath = `${resolvedTarget}.pre-restore.bak`;
   const hadExisting = fs.existsSync(resolvedTarget);
   if (hadExisting) {
+    // The newest writes live in the -wal file until a checkpoint; copying only
+    // the main file made a "rollback" that lost them. And with no safety copy
+    // there is nothing to roll back to, so a failure here stops the restore.
     try {
-      fs.copyFileSync(resolvedTarget, safetyBackupPath);
-    } catch {
-      // ignore
+      const existing = new Database(resolvedTarget, { fileMustExist: true });
+      try {
+        existing.pragma("wal_checkpoint(TRUNCATE)");
+      } finally {
+        existing.close();
+      }
+    } catch (err) {
+      // An unreadable database is the usual reason to restore; its raw bytes
+      // are still copied below.
+      console.warn("[BACKUP] Mevcut veritabanı açılamadı, ham dosyası kopyalanacak:", err instanceof Error ? err.message : err);
     }
+    fs.copyFileSync(resolvedTarget, safetyBackupPath);
   }
 
   const walPath = `${resolvedTarget}-wal`;
@@ -601,8 +636,8 @@ export function restoreBackup(
       try {
         fs.copyFileSync(safetyBackupPath, resolvedTarget);
         fs.unlinkSync(safetyBackupPath);
-      } catch {
-        // ignore rollback cleanup errors
+      } catch (rollbackErr) {
+        console.error(`[BACKUP] Geri alma başarısız; önceki veritabanı burada: ${safetyBackupPath}`, rollbackErr);
       }
     }
     throw err;

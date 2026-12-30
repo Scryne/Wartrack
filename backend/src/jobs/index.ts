@@ -1,18 +1,27 @@
 import cron from "node-cron";
 import type { Server as SocketIOServer } from "socket.io";
-import { fetchAllFeeds } from "../services/rss.service";
 import { runSummarizeJob } from "./summarize.job";
 import { clearInvalidSummaries } from "../services/summarize.service";
-import { autoExtractEvents } from "../routes/events";
-import { classifyPendingArticles } from "../services/relevance.service";
+import { runIngestCycle } from "../services/ingest.service";
 import { getNumberSetting } from "../services/settings.service";
 import { jobMetrics, recordJobFailure } from "../lib/jobMetrics";
 import { createBackup } from "../services/backup.service";
 
-let lastAiMinuteKey = "";
-let lastRssMinuteKey = "";
-let rssJobRunning = false;
+const lastRunAt: Record<"rss" | "ai", number> = { rss: 0, ai: 0 };
 let aiJobRunning = false;
+
+/** Cron ticks drift by a few hundred milliseconds; an interval must not lose a tick to that. */
+const TICK_TOLERANCE_MS = 5_000;
+
+/**
+ * Whether `minutes` have passed since the last run.
+ *
+ * Elapsed time, not "minute of the hour divisible by N": with that rule a
+ * 45-minute interval ran at :00 and :45, that is every 45 and then 15 minutes.
+ */
+export function isDue(lastRun: number, minutes: number, now: number): boolean {
+  return now - lastRun >= minutes * 60_000 - TICK_TOLERANCE_MS;
+}
 
 /**
  * clearInvalidSummaries re-validates up to N rows synchronously, blocking the
@@ -22,20 +31,8 @@ let aiJobRunning = false;
 const SUMMARY_REVALIDATE_INTERVAL_MS = 60 * 60_000;
 let lastSummaryRevalidateAt = 0;
 
-function minuteKey(date: Date): string {
-  return `${date.getUTCFullYear()}-${date.getUTCMonth()}-${date.getUTCDate()}-${date.getUTCHours()}-${date.getUTCMinutes()}`;
-}
-
-function shouldRunEvery(minutes: number, date: Date, lastKey: string): { run: boolean; nextKey: string } {
-  const key = minuteKey(date);
-  if (key === lastKey) return { run: false, nextKey: lastKey };
-  const minute = date.getUTCMinutes();
-  if (minute % minutes !== 0) return { run: false, nextKey: lastKey };
-  return { run: true, nextKey: key };
-}
-
 /**
- * Mirrors runRssCycle's guard. A summarize run enqueues 20 articles behind a
+ * Never two at once. A summarize run enqueues 20 articles behind a
  * 10-per-minute limiter, so it takes >= 2 minutes; without this the 1-minute
  * cron stacks overlapping runs that select the same unsummarized rows.
  */
@@ -51,44 +48,8 @@ async function runAiCycle(io: SocketIOServer): Promise<void> {
     }
 
     await runSummarizeJob(io);
-  } catch (err) {
-    console.error("[AI] Cron error:", err);
   } finally {
     aiJobRunning = false;
-  }
-}
-
-async function runRssCycle(io: SocketIOServer): Promise<void> {
-  if (rssJobRunning) return;
-  rssJobRunning = true;
-
-  try {
-    const result = await fetchAllFeeds();
-    result.insertedArticles.forEach((article) => io.emit("article:new", article));
-
-    io.emit("feed:refreshed", {
-      count: result.newArticles,
-      sources: result.sourcesScanned
-    });
-    io.emit("stats:update");
-
-    // Topic relevance before event extraction, so an off-topic story placed in
-    // the theatre by the gazetteer never becomes an event. A classifier outage
-    // must not stop ingestion: unclassified rows count as relevant and retry.
-    try {
-      const relevance = await classifyPendingArticles();
-      if (relevance.classified > 0) {
-        console.info(`[RELEVANCE] ${relevance.classified} haber sınıflandı, ${relevance.offTopic} konu dışı, ${relevance.removedEvents} olay kaldırıldı.`);
-      }
-    } catch (err) {
-      console.error("[RELEVANCE] Sınıflama turu başarısız:", err);
-    }
-
-    autoExtractEvents(io);
-  } catch (err) {
-    console.error("[RSS] Realtime cycle error:", err);
-  } finally {
-    rssJobRunning = false;
   }
 }
 
@@ -101,10 +62,11 @@ async function runRssCycle(io: SocketIOServer): Promise<void> {
  * complete silence — verified by observing a task throw on three consecutive
  * ticks with no output and no process effect.
  *
- * The process surviving is correct. Losing the error is not: everything
- * outside runRssCycle/runAiCycle's own try/catch — notably the
- * getNumberSetting() database read that decides whether to run at all — could
- * fail on every tick and stop ingestion permanently with no diagnostic.
+ * The process surviving is correct. Losing the error is not: a cycle, or the
+ * getNumberSetting() database read that decides whether to run at all, could
+ * fail on every tick and stop ingestion permanently with no diagnostic. The
+ * cycles therefore do not catch their own errors; this is where they are
+ * counted.
  */
 export function scheduledTask(name: string, task: () => Promise<void>): () => Promise<void> {
   return async () => {
@@ -143,12 +105,10 @@ export function registerJobs(io: SocketIOServer): void {
   cron.schedule(
     "*/10 * * * * *",
     scheduledTask("rss", async () => {
-      const now = new Date();
-      const every = getNumberSetting("rss.interval", 5, 1, 60);
-      const gate = shouldRunEvery(every, now, lastRssMinuteKey);
-      if (!gate.run) return;
-      lastRssMinuteKey = gate.nextKey;
-      await runRssCycle(io);
+      const now = Date.now();
+      if (!isDue(lastRunAt.rss, getNumberSetting("rss.interval", 5, 1, 60), now)) return;
+      lastRunAt.rss = now;
+      await runIngestCycle(io);
     })
   );
 
@@ -156,12 +116,9 @@ export function registerJobs(io: SocketIOServer): void {
   cron.schedule(
     "* * * * *",
     scheduledTask("ai", async () => {
-      const now = new Date();
-      const every = getNumberSetting("ai.interval", 1, 1, 60);
-      const gate = shouldRunEvery(every, now, lastAiMinuteKey);
-      if (!gate.run) return;
-      lastAiMinuteKey = gate.nextKey;
-
+      const now = Date.now();
+      if (!isDue(lastRunAt.ai, getNumberSetting("ai.interval", 1, 1, 60), now)) return;
+      lastRunAt.ai = now;
       await runAiCycle(io);
     })
   );
@@ -180,9 +137,9 @@ export function registerJobs(io: SocketIOServer): void {
   // the returned promise, so an unguarded rejection here would reach
   // index.ts's unhandledRejection handler and exit the process at boot.
   void scheduledTask("rss:initial", async () => {
-    console.warn("[RSS] İlk tarama başlatılıyor…");
-    lastRssMinuteKey = minuteKey(new Date());
-    await runRssCycle(io);
+    console.info("[RSS] İlk tarama başlatılıyor…");
+    lastRunAt.rss = Date.now();
+    await runIngestCycle(io);
 
     // AI özetleme 30 saniye sonra başlasın (RSS'in bitmesini bekle)
     setTimeout(() => {

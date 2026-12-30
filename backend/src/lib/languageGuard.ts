@@ -8,9 +8,36 @@
 const DISALLOWED_SCRIPT_RANGES = /[\u0400-\u04FF\u0600-\u06FF\u0900-\u097F\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF]/u;
 const ALLOWED_OUTPUT_CHARS = /[^\p{L}\p{N}\s.,;:!?()\[\]{}"'`“”‘’\-_/+%&@#*=<>|~^$€£¥°…•◈↗]/gu;
 const TURKISH_HINT_WORDS = [
+  "bir",
+  "etti",
+  "oldu",
+  "dedi",
+  "kisi",
+  "gore",
+  "icin",
+  "sonra",
+  "karsi",
+  "uzerine",
+  "tarafindan",
+  "duzenledi",
+  "duzenlenen",
+  "aciklandi",
+  "acikladi",
+  "belirtti",
+  "bildirdi",
+  "bildirildi",
+  "saldirisi",
+  "saldirilari",
+  "saldirida",
+  "fuze",
+  "ordusu",
+  "guvenlik",
+  "abd",
+  "gazze",
+  "lubnan",
+  "suriye",
   "ve",
   "ile",
-  "icin",
   "ancak",
   "olarak",
   "saldiri",
@@ -86,7 +113,6 @@ const FOREIGN_MARKER_WORDS = [
   "life",
   "daily",
   "urgent",
-  "para",
   "con",
   "por",
   "que",
@@ -113,6 +139,9 @@ export interface LanguageValidationResult {
 function normalizeForLanguageCheck(text: string): string {
   return text
     .toLocaleLowerCase("tr-TR")
+    // Dotless ı has no decomposition, so the a-z filter below cut words at it:
+    // "saldırı" became "sald r" and never matched its own hint word.
+    .replace(/ı/g, "i")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/['’`]/g, " ")

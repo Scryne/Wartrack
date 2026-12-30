@@ -8,16 +8,12 @@ import { getBooleanSetting } from "../services/settings.service";
 export async function runSummarizeJob(io?: SocketIOServer): Promise<void> {
   const autoSummarize = getBooleanSetting("ai.autoSummarize", true);
   if (!autoSummarize) {
-    console.warn("[AI] Otomatik özetleme ayarlardan kapalı");
     return;
   }
 
   const articles = getUnsummarized(20);
 
-  if (articles.length === 0) {
-    console.warn("[AI] Özetlenecek makale yok");
-    return;
-  }
+  if (articles.length === 0) return;
 
   let ollamaCount = 0;
   let geminiCount = 0;
@@ -28,6 +24,10 @@ export async function runSummarizeJob(io?: SocketIOServer): Promise<void> {
 
     try {
       const result = await summarizeArticle(article.id, text);
+
+      // No model answered: the other nineteen would only fail the same way.
+      // The next tick tries again.
+      if (result.reason === "unavailable") break;
 
       if (result.model === "ollama") ollamaCount++;
       else if (result.model === "gemini") geminiCount++;
@@ -40,7 +40,7 @@ export async function runSummarizeJob(io?: SocketIOServer): Promise<void> {
           io.emit("article:summarized", {
             id: article.id,
             aiSummary: result.summary,
-            model: result.model,
+            model: result.model
           });
         }
       }
@@ -54,5 +54,5 @@ export async function runSummarizeJob(io?: SocketIOServer): Promise<void> {
     io.emit("stats:update");
   }
 
-  console.warn(`[AI] ${total} makale özetlendi (Ollama: ${ollamaCount}, Gemini: ${geminiCount})`);
+  if (total > 0) console.info(`[AI] ${total} makale özetlendi (Ollama: ${ollamaCount}, Gemini: ${geminiCount})`);
 }

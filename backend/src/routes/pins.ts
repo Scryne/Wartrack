@@ -213,12 +213,7 @@ router.post("/", (req, res) => {
   // Emit socket events
   const io = req.app.get("io");
   if (io) {
-    io.emit("pin:created", {
-      id: normalized.id,
-      lat: normalized.lat,
-      lng: normalized.lng,
-      category: normalized.category,
-    });
+    io.emit("pin:created", normalized);
     io.emit("stats:update");
   }
 
@@ -234,11 +229,11 @@ router.put("/:id", (req, res) => {
 
   const pin = getPinByIdStatement.get(pinId) as PinRow | undefined;
   if (!pin) {
-    return res.status(404).json({ error: "Pin bulunamadı" });
+    return res.status(404).json({ message: "Pin not found." });
   }
 
   if (typeof req.body !== "object" || req.body === null) {
-    return res.status(400).json({ error: "Invalid payload." });
+    return res.status(400).json({ message: "Invalid payload." });
   }
 
   const candidate = req.body as Record<string, unknown>;
@@ -256,27 +251,36 @@ router.put("/:id", (req, res) => {
         : null;
 
   if (!title || !isPinCategory(category) || description === null) {
-    return res.status(400).json({ error: "Geçersiz pin verisi" });
+    return res.status(400).json({ message: "title, description or category is invalid." });
   }
 
   if (title.length > MAX_TITLE_LENGTH || description.length > MAX_DESCRIPTION_LENGTH) {
-    return res.status(400).json({ error: "Pin metni çok uzun" });
+    return res.status(400).json({ message: "title or description is too long." });
   }
 
   updatePinStatement.run(title, description, category, pinId);
 
   const io = req.app.get("io");
   if (io) {
-    io.emit("pin:updated", {
-      id: Number(pinId),
-      title,
-      description,
-      category
-    });
-    io.emit("stats:update");
+    io.emit("pin:updated", normalizePin(getPinByIdStatement.get(pinId) as PinRow));
   }
 
-  return res.json({ success: true });
+  return res.json({ success: true, pin: normalizePin(getPinByIdStatement.get(pinId) as PinRow) });
+});
+
+// One statement instead of a request per pin, which left half the pins behind
+// when the connection dropped in the middle.
+router.delete("/", (req, res) => {
+  if (req.query.all !== "1") {
+    return res.status(400).json({ message: "Deleting every pin requires ?all=1." });
+  }
+  const { changes } = db.prepare("DELETE FROM pins").run();
+  const io = req.app.get("io");
+  if (io) {
+    io.emit("pins:cleared");
+    io.emit("stats:update");
+  }
+  return res.json({ success: true, deleted: changes });
 });
 
 router.delete("/:id", (req, res) => {
@@ -288,7 +292,7 @@ router.delete("/:id", (req, res) => {
 
   const pin = getPinByIdStatement.get(pinId) as PinRow | undefined;
   if (!pin) {
-    return res.status(404).json({ error: "Pin bulunamadı" });
+    return res.status(404).json({ message: "Pin not found." });
   }
 
   deletePinStatement.run(pinId);

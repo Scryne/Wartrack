@@ -32,6 +32,10 @@ export function isPrivateOrReservedIpv4(ip: string): boolean {
   if (o1 === 192 && o2 === 0 && o3 === 2) return true;
   // 192.168.0.0/16 (Private network)
   if (o1 === 192 && o2 === 168) return true;
+  // 198.18.0.0/15 (Benchmarking between network devices)
+  if (o1 === 198 && (o2 === 18 || o2 === 19)) return true;
+  // 192.88.99.0/24 (Retired 6to4 relay anycast)
+  if (o1 === 192 && o2 === 88 && o3 === 99) return true;
   // 198.51.100.0/24 (TEST-NET-2)
   if (o1 === 198 && o2 === 51 && o3 === 100) return true;
   // 203.0.113.0/24 (TEST-NET-3)
@@ -43,6 +47,15 @@ export function isPrivateOrReservedIpv4(ip: string): boolean {
 
   return false;
 }
+
+const RESERVED_IPV6 = new net.BlockList();
+RESERVED_IPV6.addSubnet("ff00::", 8, "ipv6"); // multicast
+RESERVED_IPV6.addSubnet("fec0::", 10, "ipv6"); // site-local (deprecated)
+RESERVED_IPV6.addSubnet("100::", 64, "ipv6"); // discard-only
+RESERVED_IPV6.addSubnet("64:ff9b::", 96, "ipv6"); // NAT64
+RESERVED_IPV6.addSubnet("64:ff9b:1::", 48, "ipv6"); // local-use NAT64
+RESERVED_IPV6.addSubnet("2002::", 16, "ipv6"); // 6to4
+RESERVED_IPV6.addSubnet("2001::", 32, "ipv6"); // Teredo
 
 /**
  * Checks whether an IPv6 address falls within loopback, link-local, unique local, or mapped IPv4 private ranges.
@@ -74,6 +87,10 @@ export function isPrivateOrReservedIpv6(ip: string): boolean {
 
   // Link-Local (fe80::/10 -> fe80 to febf)
   if (/^fe[89ab][0-9a-f]:/i.test(lower)) return true;
+
+  // Ranges that are never a public web server, or that carry an IPv4 address
+  // inside them and could reach a private one through a translator.
+  if (net.isIPv6(lower) && RESERVED_IPV6.check(lower, "ipv6")) return true;
 
   // Documentation / Example prefix (2001:db8::/32)
   if (lower.startsWith("2001:db8:") || lower.startsWith("2001:0db8:")) return true;

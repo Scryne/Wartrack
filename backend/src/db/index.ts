@@ -1,6 +1,7 @@
 import path from "path";
 import Database from "better-sqlite3";
 import dotenv from "dotenv";
+import { foldTurkish } from "../lib/fold";
 import { runMigrations } from "./migrate";
 
 dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
@@ -16,6 +17,9 @@ export const DATABASE_PATH = path.resolve(PROJECT_ROOT, configuredPath);
 
 const db = new Database(DATABASE_PATH);
 db.pragma("journal_mode = WAL");
+
+// Case folding for search that knows İ and ı; SQLite's own LIKE is ASCII-only.
+db.function("fold_tr", { deterministic: true }, (value: unknown) => (typeof value === "string" ? foldTurkish(value) : null));
 
 // Migrations must run before any other module's module-scope db.prepare(),
 // which better-sqlite3 compiles eagerly and which therefore throws

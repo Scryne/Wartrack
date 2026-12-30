@@ -22,6 +22,7 @@ const GEO_MAP: Record<string, [number, number]> = {
   beirut: [33.8938, 35.5018],
   syria: [34.8021, 38.9968],
   damascus: [33.5138, 36.2765],
+  amman: [31.9539, 35.9106],
   jordan: [30.5852, 36.2384],
   iraq: [33.2232, 43.6793],
   baghdad: [33.3152, 44.3661],

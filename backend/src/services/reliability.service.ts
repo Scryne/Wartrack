@@ -1,3 +1,5 @@
+import { foldTurkish } from "../lib/fold";
+
 export interface ReliabilityInput {
   source: string;
   title: string;
@@ -34,7 +36,7 @@ const SOURCE_BASELINE: Record<string, number> = {
 };
 
 const SPECULATIVE_KW = ["iddia", "unconfirmed", "rumor", "alleged", "kaynaklar", "claims"];
-const EVIDENCE_KW = ["official", "doğrulandı", "satellite", "uydu", "statement", "ministry", "bakanlık"];
+const EVIDENCE_KW = ["official", "doğrulandi", "satellite", "uydu", "statement", "ministry", "bakanlik"];
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -50,17 +52,18 @@ function getRecencyScore(pubDate?: string | null): number {
 }
 
 function detectSignalScore(text: string): { delta: number; signals: string[] } {
-  const normalized = text.toLocaleLowerCase("tr-TR");
+  // Not tr-TR: it lowers "Official" and "IDDIA" with a dotless ı.
+  const normalized = foldTurkish(text);
   const signals: string[] = [];
   let delta = 0;
 
   if (SPECULATIVE_KW.some((kw) => normalized.includes(kw))) {
     delta -= 12;
-    signals.push("Metinde spekülatif ifade sinyali var");
+    signals.push("Doğrulanmamış iddia ifadesi: −12");
   }
   if (EVIDENCE_KW.some((kw) => normalized.includes(kw))) {
     delta += 8;
-    signals.push("Metinde kanıt/dogrulama sinyali var");
+    signals.push("Resmî açıklama ya da kanıt ifadesi: +8");
   }
 
   return { delta, signals };
@@ -69,7 +72,10 @@ function detectSignalScore(text: string): { delta: number; signals: string[] } {
 export function computeReliability(input: ReliabilityInput): ReliabilityResult {
   const baseline = SOURCE_BASELINE[input.source] ?? 52;
   const recency = getRecencyScore(input.pubDate);
-  const corroboration = clamp((input.corroborationCount ?? 1) * 4, 0, 16);
+  // Only other sources add anything: one source used to earn the bonus for
+  // agreeing with itself.
+  const otherSources = Math.max(0, (input.corroborationCount ?? 1) - 1);
+  const corroboration = clamp(otherSources * 5, 0, 15);
   const signal = detectSignalScore(`${input.title} ${input.description ?? ""}`);
 
   const raw = baseline * 0.65 + recency + corroboration + signal.delta;
@@ -83,7 +89,7 @@ export function computeReliability(input: ReliabilityInput): ReliabilityResult {
   const reliabilitySignals = [
     `Kaynak taban puanı: ${baseline}`,
     `Zaman tazeliği katkısı: +${recency}`,
-    `Çapraz doğrulama katkısı: +${corroboration}`,
+    otherSources > 0 ? `${otherSources} bağımsız kaynak daha bildiriyor: +${corroboration}` : "Başka kaynakta henüz görülmedi: +0",
     ...signal.signals
   ];
 
