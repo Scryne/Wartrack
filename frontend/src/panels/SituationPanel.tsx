@@ -12,6 +12,7 @@ import { useOverlayStore } from '../stores/useOverlayStore';
 const THREAT_POLL_MS = 60_000;
 /** Older than this and "son bir saatte 0" means nobody looked, not calm. */
 const STALE_MS = 2 * 3_600_000;
+const count = (value: number | undefined) => value?.toLocaleString('tr-TR') ?? '–';
 const LEVELS: ThreatLevel[] = [1, 2, 3, 4, 5];
 
 function SituationPanel() {
@@ -32,7 +33,6 @@ function SituationPanel() {
   const scanned = parseTimestamp(lastScanAt);
   const stale = scanKnown && !(now - scanned < STALE_MS);
   const metrics = threat?.metrics;
-  const calculated = parseTimestamp(threat?.calculatedAt);
 
   return (
     <section className="situation" data-level={level} aria-labelledby="situation-title">
@@ -62,17 +62,17 @@ function SituationPanel() {
       <dl className="figures" aria-busy={!threat}>
         <div>
           <dt>1 saatte kritik</dt>
-          <dd>{metrics?.criticalEventsLast1h ?? '–'}</dd>
+          <dd>{count(metrics?.criticalEventsLast1h)}</dd>
         </div>
         <div>
           <dt>24 saatte kritik</dt>
-          <dd>{metrics?.criticalEventsLast24h ?? '–'}</dd>
+          <dd>{count(metrics?.criticalEventsLast24h)}</dd>
         </div>
         <div>
           <dt>{threat ? TREND_LABEL[threat.temporalTrend] : 'Eğilim'}, 6 saatte</dt>
           <dd>
-            {metrics?.recent6hCount ?? '–'}
-            {metrics ? <small>önceki {metrics.prior6hCount}</small> : null}
+            {count(metrics?.recent6hCount)}
+            {metrics ? <small>önceki {count(metrics.prior6hCount)}</small> : null}
           </dd>
         </div>
       </dl>
@@ -89,7 +89,7 @@ function SituationPanel() {
               </ul>
               <p>
                 Güven {CONFIDENCE_LABEL[threat.confidence]}: {threat.metrics.corroboratedClustersCount} olay birden fazla bağımsız kaynakta. Hesap{' '}
-                {formatAgo(calculated, now)} yapıldı.
+                {formatAgo(threat.calculatedAt, now)} yapıldı.
               </p>
             </>
           ) : (

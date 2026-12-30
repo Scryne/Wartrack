@@ -20,7 +20,7 @@ function ConnectionBanner() {
     <div className="banner" role="alert">
       <WifiOff size={16} strokeWidth={2} aria-hidden="true" />
       <p>
-        <strong>Bağlantı koptu.</strong> Ekrandaki veriler {formatClock(lostAt)} itibarıyla ({formatAgo(lostAt, now)}). Kendiliğinden yeniden deneniyor.
+        <strong>Bağlantı koptu.</strong> Ekrandaki veriler {formatClock(lostAt)} itibarıyla ({formatAgo(new Date(lostAt).toISOString(), now)}). Kendiliğinden yeniden deneniyor.
       </p>
       <button type="button" className="btn btn-sm" onClick={() => socket.disconnect().connect()}>
         Şimdi dene

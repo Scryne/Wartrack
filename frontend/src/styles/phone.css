@@ -35,6 +35,10 @@
   [data-view='map'] .bar-level, .bar-fresh, .bar-clock, .bar-watch { display: none; }
   .bar .icon-btn { margin-left: -8px; }
 
+  /* A tool that needs the map gets the map. */
+  .app:has(.is-drawing, .is-erasing, .is-placing) .situation { display: none; }
+  .bar:has(.bar-key) :is(.wordmark span, .bar-level) { display: none; }
+
   .situation { gap: 9px; padding: 12px 16px; background: var(--sheet); }
   .situation-title { font-size: 1.1875rem; }
   .figures dd { font-size: var(--t-5); }
@@ -43,6 +47,9 @@
   .map-canvas .map-zoom, .map-readout .map-coords, .leaflet-control-scale, .strip-presets { display: none; }
   .map-regions { max-width: calc(100% - 76px); }
   .map-regions button { padding: 0 9px; }
+  /* Fixed to the screen, so nothing above may contain it or paint over it. */
+  .stage-map { container-type: normal; }
+  .stage-map:has(.drawer) { position: relative; z-index: var(--z-drawer); }
   .drawer { position: fixed; width: 100%; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
   .desk-only { display: none; }
   .draw { top: 54px; left: 12px; right: 60px; translate: none; }

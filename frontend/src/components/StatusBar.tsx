@@ -95,7 +95,7 @@ function StatusBar() {
           <path d="M2 17.5h20" />
           <path d="M5 17.5v-3M9 17.5V8M13 17.5v-6M17 17.5V4" />
         </svg>
-        Wartracker
+        <span>Wartracker</span>
       </h1>
 
       <p className="bar-level" data-level={level} title={`Tehdit seviyesi ${level}/5`}>
@@ -131,10 +131,10 @@ function StatusBar() {
 
       <span className="bar-space" />
 
-      <button type="button" className="bar-search" aria-label="Ara ya da komut ver, Ctrl K" aria-keyshortcuts="Control+K Meta+K" onClick={() => useOverlayStore.getState().openCommandPalette()}>
+      <button type="button" className="bar-search" aria-keyshortcuts="Control+K Meta+K" onClick={() => useOverlayStore.getState().openCommandPalette()}>
         <Search size={16} strokeWidth={1.75} aria-hidden="true" />
         <span>Ara ya da komut ver</span>
-        <kbd>Ctrl K</kbd>
+        <kbd aria-hidden="true">Ctrl K</kbd>
       </button>
 
       <Clock />

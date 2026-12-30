@@ -42,13 +42,14 @@ function ZoomButtons() {
 
 function MapPanel() {
   const theme = useThemeStore((s) => s.theme);
-  const { activeWorkspace, setActiveWorkspace, placing, pinFormOpen, setPlacing, newsPins, failed, target } = useMapStore();
+  const { activeWorkspace, setActiveWorkspace, placing, pinFormOpen, setPlacing, newsPins, legendFilters, failed, target } = useMapStore();
   const drawing = useDrawStore((s) => s.active);
   const toggleDraw = useDrawStore((s) => s.toggle);
   const layers = useLayerStore();
   const range = useEventStore((s) => s.range);
   const [coords, setCoords] = useState<[number, number]>(WORKSPACES[0].center);
   const basemap = BASEMAPS[theme];
+  const shown = legendFilters.length > 0 ? newsPins.filter((pin) => legendFilters.includes(pin.category)).length : newsPins.length;
 
   const startPlacing = () => {
     if (drawing) toggleDraw();
@@ -112,7 +113,7 @@ function MapPanel() {
       <MapLegend />
 
       <p className="map-readout">
-        {failed ? <span className="map-failed">Noktalar yenilenemedi, son bilinenler gösteriliyor</span> : range ? null : <span>{newsPins.length} haber haritada</span>}
+        {failed ? <span className="map-failed">Noktalar yenilenemedi, son bilinenler gösteriliyor</span> : range ? null : <span>{legendFilters.length > 0 ? `${newsPins.length} haberden ${shown} tanesi haritada` : `${shown} haber haritada`}</span>}
         <span className="num map-coords">
           {coords[0].toFixed(2)}° K, {coords[1].toFixed(2)}° D
         </span>

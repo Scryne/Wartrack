@@ -44,7 +44,7 @@ function EventRow({ event, now, unread, selected, corroboration }: { event: Even
           {event.title}
         </span>
         <span className="event-source">
-          {event.source}
+          {event.source ?? 'Kaynak belirtilmedi'}
           {sources > 1 ? `, ${sources} bağımsız kaynakta` : ''}
           {corroboration?.conflictingReports ? ', kaynaklar çelişiyor' : ''}
         </span>
@@ -95,7 +95,7 @@ function EventPanel() {
           </button>
         ) : null}
         <p className="pane-count">
-          {visible.length} olay {range ? 'bu aralıkta' : WINDOW_TEXT[windowHours]}
+          {visible.length.toLocaleString('tr-TR')} olay {range ? 'bu aralıkta' : WINDOW_TEXT[windowHours]}
           {truncated ? ' (en yenileri)' : ''}
         </p>
         {unreadCount > 0 ? (

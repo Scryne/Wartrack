@@ -46,7 +46,8 @@ kbd { padding: 1px 6px; border-radius: 4px; background: var(--sheet); box-shadow
   .bar-fresh:hover, .bar-search:hover { color: var(--ink); }
 }
 @media (max-width: 1279px) {
-  .bar-search span, .bar-search kbd { display: none; }
+  .bar-search kbd { display: none; }
+  .bar-search span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .bar-search { width: 34px; justify-content: center; padding: 0; background: none; color: var(--ink-2); }
 }
 @media (max-width: 1023px) {

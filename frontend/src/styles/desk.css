@@ -33,6 +33,9 @@
 .why li::marker, .card-why li::marker { color: var(--ink-3); }
 .why p { color: var(--ink-3); }
 
+/* If this part breaks, the lists under it keep their room. */
+.rail > .empty-fill { flex: none; height: auto; border-bottom: 1px solid var(--line); }
+
 /* ── Lists ── */
 .desk-lists { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .desk-tabs { display: flex; flex: none; gap: 20px; padding: 0 16px; border-bottom: 1px solid var(--line); }
@@ -75,7 +78,7 @@ mark { background: none; color: inherit; box-shadow: inset 0 -0.42em 0 color-mix
 mark[data-kind='search'] { box-shadow: inset 0 -0.42em 0 color-mix(in srgb, var(--sev-3) 50%, transparent); }
 
 /* ── Event ── */
-.event { border-bottom: 1px solid var(--line); }
+.event { border-bottom: 1px solid var(--line); content-visibility: auto; contain-intrinsic-size: auto 86px; }
 .event-main { position: relative; display: grid; gap: 3px; width: 100%; padding: 11px 16px; border: 0; background: none; text-align: left; transition: background-color var(--quick); }
 .event-new { color: var(--sea); font-weight: 640; }
 .event-title { font: 560 0.9375rem / 1.35 var(--font-source); overflow-wrap: anywhere; }

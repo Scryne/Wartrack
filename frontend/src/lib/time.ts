@@ -61,9 +61,8 @@ export function formatRelativeTime(value: string | null | undefined, now: number
 }
 
 /** "az önce", "12 dk önce": for sentences. */
-export function formatAgo(value: string | number | null | undefined, now: number = Date.now()): string {
-  const iso = typeof value === 'number' ? new Date(value).toISOString() : value;
-  const text = formatRelativeTime(iso, now);
+export function formatAgo(value: string | null | undefined, now: number = Date.now()): string {
+  const text = formatRelativeTime(value, now);
   if (text === '—') return text;
   return text === 'şimdi' ? 'az önce' : `${text.replace(/ g$/, ' gün').replace(/ sa$/, ' saat')} önce`;
 }
