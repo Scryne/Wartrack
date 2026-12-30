@@ -39,7 +39,9 @@ describe("playTacticalPulse", () => {
 
     // Temporarily attach mock
     const originalAudioContext = window.AudioContext;
-    (window as unknown as { AudioContext: unknown }).AudioContext = vi.fn(() => mockContext);
+    (window as unknown as { AudioContext: unknown }).AudioContext = vi.fn(function () {
+      return mockContext;
+    });
 
     expect(() => {
       playTacticalPulse("critical");
@@ -68,7 +70,9 @@ describe("playTacticalPulse", () => {
     };
 
     const originalAudioContext = window.AudioContext;
-    (window as unknown as { AudioContext: unknown }).AudioContext = vi.fn(() => mockContext);
+    (window as unknown as { AudioContext: unknown }).AudioContext = vi.fn(function () {
+      return mockContext;
+    });
 
     // Call 20 times in rapid succession
     for (let i = 0; i < 20; i++) {
@@ -105,7 +109,9 @@ describe("playTacticalPulse", () => {
     };
 
     const originalAudioContext = window.AudioContext;
-    (window as unknown as { AudioContext: unknown }).AudioContext = vi.fn(() => mockContext);
+    (window as unknown as { AudioContext: unknown }).AudioContext = vi.fn(function () {
+      return mockContext;
+    });
 
     // 100 alert storm
     _resetAudioStateForTesting();
