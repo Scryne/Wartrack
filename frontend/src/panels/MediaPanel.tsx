@@ -1,234 +1,152 @@
-import { useState, useEffect, useMemo } from 'react';
-import { ExternalLink, Link2 } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronDown, ExternalLink, Pencil, Tv } from 'lucide-react';
+import { PHONE, useMediaQuery } from '../hooks/useMediaQuery';
+import { PRESET_CHANNELS, parseCustomStream } from '../lib/streams';
+import { useOverlayStore } from '../stores/useOverlayStore';
 
-export interface StreamChannel {
-  id: string;
-  name: string;
-  category: string;
-  embedUrl: string;
-  externalUrl: string;
-}
+const CHANNEL_KEY = 'wartracker-selected-stream';
+const CUSTOM_KEY = 'wartracker-custom-stream-url';
+const COLLAPSED_KEY = 'wt-media-collapsed';
 
-const EMBED_PARAMS = 'autoplay=1&mute=1&rel=0&modestbranding=1';
-
-/**
- * A 24/7 broadcast gets a new video ID whenever the channel restarts it, so a
- * hard-coded ID eventually shows "video unavailable" (four of eight had done so
- * by 2026-09). Where YouTube serves it, the channel form
- * (embed/live_stream?channel=) follows the current broadcast by itself; the
- * others pin today's ID. externalUrl always points at the channel's /live page,
- * which never goes stale, so "Aç" still works after an embed ID has rotted.
- */
-// youtube-nocookie.com: YouTube's privacy-enhanced embed host. Same player,
-// no tracking cookies set by merely opening the dashboard.
-const EMBED_HOST = 'https://www.youtube-nocookie.com/embed';
-const byChannel = (channelId: string) => `${EMBED_HOST}/live_stream?channel=${channelId}&${EMBED_PARAMS}`;
-const byVideo = (videoId: string) => `${EMBED_HOST}/${videoId}?${EMBED_PARAMS}`;
-const livePage = (handle: string) => `https://www.youtube.com/@${handle}/live`;
-
-export const PRESET_CHANNELS: StreamChannel[] = [
-  {
-    id: 'aljazeera-en',
-    name: 'Al Jazeera EN',
-    category: 'HABER',
-    embedUrl: byChannel('UCNye-wNBqNL5ZzHSJj3l8Bg'),
-    externalUrl: livePage('aljazeeraenglish')
-  },
-  {
-    id: 'aljazeera-ar',
-    name: 'Al Jazeera AR',
-    category: 'HABER',
-    embedUrl: byVideo('N8xxOD0nT1Y'),
-    externalUrl: livePage('aljazeera')
-  },
-  {
-    id: 'france24-en',
-    name: 'France 24 EN',
-    category: 'HABER',
-    embedUrl: byVideo('HvZt-nh9sGg'),
-    externalUrl: livePage('France24_en')
-  },
-  {
-    id: 'france24-fr',
-    name: 'France 24 FR',
-    category: 'HABER',
-    embedUrl: byVideo('a47ckXKZjxI'),
-    externalUrl: livePage('FRANCE24')
-  },
-  {
-    id: 'skynews',
-    name: 'Sky News',
-    category: 'HABER',
-    embedUrl: byVideo('SPtvJn-RRZE'),
-    externalUrl: livePage('SkyNews')
-  },
-  {
-    id: 'dw-en',
-    name: 'DW News EN',
-    category: 'HABER',
-    embedUrl: byChannel('UCknLrEdhRCp1aegoMqRaCZg'),
-    externalUrl: livePage('dwnews')
-  },
-  {
-    id: 'bloomberg',
-    name: 'Bloomberg TV',
-    category: 'FİNANS / HABER',
-    embedUrl: byVideo('QB5BNdBFujE'),
-    externalUrl: livePage('markets')
-  },
-  {
-    // Third-party OSINT channel re-streaming public city cameras in the region.
-    id: 'intel-cams',
-    name: 'Bölge Kameraları',
-    category: 'İZLEME',
-    embedUrl: byVideo('5WPpZzGcFnI'),
-    externalUrl: livePage('intelcamslive')
+function remember(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Storage unavailable (private mode): the choice lasts for this page.
   }
-];
-
-const STORAGE_KEY = 'wartracker-selected-stream';
-const CUSTOM_URL_KEY = 'wartracker-custom-stream-url';
-
-function extractYoutubeEmbed(input: string): string | null {
-  const trimmed = input.trim();
-  if (!trimmed) return null;
-  if (trimmed.startsWith('https://www.youtube.com/embed/')) return trimmed.replace('https://www.youtube.com/embed', EMBED_HOST);
-  if (trimmed.startsWith(`${EMBED_HOST}/`)) return trimmed;
-
-  const vMatch = trimmed.match(/[?&]v=([a-zA-Z0-9_-]{11})/);
-  if (vMatch) return byVideo(vMatch[1]);
-
-  const shortMatch = trimmed.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/);
-  if (shortMatch) return byVideo(shortMatch[1]);
-
-  if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) {
-    return byVideo(trimmed);
-  }
-
-  return trimmed.startsWith('http') ? trimmed : null;
 }
 
 function MediaPanel() {
-  const [selectedId, setSelectedId] = useState<string>(() => {
-    return localStorage.getItem(STORAGE_KEY) ?? PRESET_CHANNELS[0].id;
-  });
-  const [customUrl, setCustomUrl] = useState<string>(() => {
-    return localStorage.getItem(CUSTOM_URL_KEY) ?? '';
-  });
-  const [showCustomInput, setShowCustomInput] = useState(false);
+  const phone = useMediaQuery(PHONE);
+  const onView = useOverlayStore((s) => s.mobileView === 'media');
+  const [selectedId, setSelectedId] = useState(() => localStorage.getItem(CHANNEL_KEY) ?? PRESET_CHANNELS[0].id);
+  const [customUrl, setCustomUrl] = useState(() => localStorage.getItem(CUSTOM_KEY) ?? '');
+  const [draft, setDraft] = useState(customUrl);
+  const [invalid, setInvalid] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === '1');
 
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, selectedId);
-  }, [selectedId]);
+  const custom = parseCustomStream(customUrl);
+  const [editing, setEditing] = useState(selectedId === 'custom' && !custom);
+  const channel = selectedId === 'custom' ? custom : (PRESET_CHANNELS.find((c) => c.id === selectedId) ?? PRESET_CHANNELS[0]);
+  const folded = collapsed && !phone;
 
-  const activeChannel = useMemo(() => {
-    if (selectedId === 'custom') {
-      const embed = extractYoutubeEmbed(customUrl);
-      return {
-        id: 'custom',
-        name: 'Özel yayın',
-        category: 'ÖZEL',
-        embedUrl: embed ?? PRESET_CHANNELS[0].embedUrl,
-        externalUrl: customUrl || PRESET_CHANNELS[0].externalUrl
-      };
+  const select = (id: string) => {
+    setSelectedId(id);
+    remember(CHANNEL_KEY, id);
+    setEditing(id === 'custom' && !custom);
+  };
+  const fold = (value: boolean) => {
+    setCollapsed(value);
+    remember(COLLAPSED_KEY, value ? '1' : '0');
+  };
+  const submit = () => {
+    if (!parseCustomStream(draft)) {
+      setInvalid(true);
+      return;
     }
-    return PRESET_CHANNELS.find((c) => c.id === selectedId) ?? PRESET_CHANNELS[0];
-  }, [selectedId, customUrl]);
-
-  const handleSaveCustomUrl = (val: string) => {
-    setCustomUrl(val);
-    localStorage.setItem(CUSTOM_URL_KEY, val);
+    setInvalid(false);
+    setCustomUrl(draft.trim());
+    remember(CUSTOM_KEY, draft.trim());
+    setEditing(false);
   };
 
+  if (folded) {
+    return (
+      <button type="button" className="map-btn media-open" onClick={() => fold(false)}>
+        <Tv size={15} strokeWidth={1.75} aria-hidden="true" />
+        Canlı yayın
+      </button>
+    );
+  }
+
   return (
-    <section className="panel" aria-labelledby="wt-media-title">
-      <div className="panel-header wt-media-header">
-        <div className="wt-panel-heading">
-          <span className="wt-live-dot wt-media-dot" aria-hidden="true" />
-          <h2 id="wt-media-title" className="panel-title">
-            Canlı yayın
-          </h2>
-          <label className="sr-only" htmlFor="wt-media-channel">
-            Yayın kanalı
-          </label>
-          <select
-            id="wt-media-channel"
-            className="wt-select"
-            value={selectedId}
-            onChange={(e) => {
-              const val = e.target.value;
-              setSelectedId(val);
-              setShowCustomInput(val === 'custom');
+    <section className="media" aria-label="Canlı yayın">
+      <div className="media-frame">
+        {/* A phone does not download a broadcast nobody has opened. */}
+        {channel && !editing && (!phone || onView) ? (
+          <iframe
+            key={channel.embedUrl}
+            src={channel.embedUrl}
+            title={`Canlı yayın: ${channel.name}`}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            // YouTube refuses to play embeds that arrive without a referrer
+            // (player error 153); pin the policy so a stricter site-wide default
+            // cannot silently break every stream.
+            referrerPolicy="strict-origin-when-cross-origin"
+            allowFullScreen
+          />
+        ) : (
+          <form
+            className="media-form"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              submit();
             }}
           >
-            {PRESET_CHANNELS.map((ch) => (
-              <option key={ch.id} value={ch.id}>
-                {ch.name}
+            <label className="field">
+              <span>YouTube bağlantısı ya da video kimliği</span>
+              <input
+                name="stream"
+                autoComplete="off"
+                spellCheck={false}
+                value={draft}
+                placeholder="youtube.com/watch?v=…"
+                aria-invalid={invalid}
+                aria-describedby={invalid ? 'stream-error' : undefined}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  setInvalid(false);
+                }}
+              />
+              {invalid ? (
+                <span id="stream-error" className="field-error">
+                  Bu bir YouTube yayını değil. Video ya da kanal bağlantısını yapıştırın.
+                </span>
+              ) : null}
+            </label>
+            <button type="submit" className="btn btn-sm">
+              Yayını aç
+            </button>
+          </form>
+        )}
+      </div>
+      <div className="media-bar">
+        <label className="select">
+          <span className="sr-only">Yayın kanalı</span>
+          <select value={selectedId === 'custom' ? 'custom' : (channel?.id ?? PRESET_CHANNELS[0].id)} onChange={(e) => select(e.target.value)}>
+            {PRESET_CHANNELS.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
               </option>
             ))}
-            <option value="custom">Başka bir yayın…</option>
+            <option value="custom">Özel yayın</option>
           </select>
-        </div>
-
-        <div className="wt-panel-heading">
-          {selectedId === 'custom' ? (
-            <button
-              type="button"
-              className="btn-ghost wt-icon-button"
-              aria-expanded={showCustomInput}
-              aria-label="Yayın bağlantısını düzenle"
-              onClick={() => setShowCustomInput((v) => !v)}
-            >
-              <Link2 size={15} strokeWidth={1.75} />
-            </button>
-          ) : null}
-          <a
-            className="btn-ghost wt-icon-button"
-            href={activeChannel.externalUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`${activeChannel.name} yayınını YouTube'da aç`}
-            title="YouTube'da aç"
-          >
-            <ExternalLink size={15} strokeWidth={1.75} />
-          </a>
-        </div>
-      </div>
-
-      {showCustomInput && selectedId === 'custom' ? (
-        <div className="wt-media-custom">
-          <label className="wt-search">
-            <span className="sr-only">YouTube bağlantısı veya video kimliği</span>
-            <input
-              type="url"
-              placeholder="YouTube bağlantısı veya 11 karakterlik video kimliği"
-              value={customUrl}
-              onChange={(e) => handleSaveCustomUrl(e.target.value)}
-            />
-          </label>
-          <button type="button" className="btn-secondary wt-btn-sm" onClick={() => setShowCustomInput(false)}>
-            Yayını aç
+          <ChevronDown size={14} strokeWidth={2} aria-hidden="true" />
+        </label>
+        {selectedId === 'custom' ? (
+          <button type="button" className="icon-btn icon-btn-sm" aria-pressed={editing} aria-label="Yayın bağlantısını değiştir" title="Bağlantıyı değiştir" onClick={() => setEditing((v) => !v || !custom)}>
+            <Pencil size={14} strokeWidth={1.9} />
           </button>
-        </div>
-      ) : null}
-
-      <div style={{ flex: 1, position: 'relative', width: '100%', minHeight: 0 }}>
-        <iframe
-          key={activeChannel.embedUrl}
-          width="100%"
-          height="100%"
-          style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
-          src={activeChannel.embedUrl}
-          title={`Canlı yayın: ${activeChannel.name}`}
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-          // YouTube refuses to play embeds that arrive without a referrer
-          // (player error 153); pin the policy so a stricter site-wide default
-          // cannot silently break every stream.
-          referrerPolicy="strict-origin-when-cross-origin"
-          allowFullScreen
-        />
+        ) : null}
+        {channel ? (
+          <StreamLink href={channel.externalUrl} name={channel.name} />
+        ) : null}
+        {!phone ? (
+          <button type="button" className="icon-btn icon-btn-sm" aria-label="Canlı yayını küçült" title="Küçült" onClick={() => fold(true)}>
+            <ChevronDown size={16} strokeWidth={2} />
+          </button>
+        ) : null}
       </div>
     </section>
+  );
+}
+
+function StreamLink({ href, name }: { href: string; name: string }) {
+  return (
+    <a className="icon-btn icon-btn-sm" href={href} target="_blank" rel="noopener noreferrer" aria-label={`${name} yayınını YouTube'da aç`} title="YouTube'da aç">
+      <ExternalLink size={14} strokeWidth={1.9} />
+    </a>
   );
 }
 

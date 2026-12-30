@@ -1,4 +1,6 @@
-export type PinCategory = "strike" | "movement" | "nuclear" | "naval" | "air" | "info";
+export type PinCategory = 'strike' | 'movement' | 'nuclear' | 'naval' | 'air' | 'info';
+
+export type ConfidenceLabel = 'Düşük' | 'Orta' | 'Yüksek';
 
 export interface Article {
   id: number;
@@ -9,15 +11,24 @@ export interface Article {
   pubDate: string;
   source: string;
   category: string;
-  /** Set when the gazetteer placed the story in the monitored region. */
+  /** Set when the gazetteer placed the story on the map. */
   lat?: number | null;
   lng?: number | null;
-  aiSummary?: string;
+  /** The server's verdict: placed in the region *and* about the conflict. */
+  inTheatre?: boolean;
+  /** 1-5, read by the same rules as the event log; null outside the theatre. */
+  severity?: number | null;
+  /** Independent sources reporting the same event, this one included. */
+  corroborationCount?: number;
+  aiSummary?: string | null;
   reliabilityScore?: number;
-  confidenceLabel?: 'Düşük' | 'Orta' | 'Yüksek';
+  confidenceLabel?: ConfidenceLabel;
   reliabilitySignals?: string[];
   insufficientData?: boolean;
 }
+
+/** An article the map can draw. */
+export type NewsPin = Article & { lat: number; lng: number };
 
 export interface Pin {
   id: number;
@@ -32,20 +43,16 @@ export interface Pin {
 
 export interface Event {
   id: number;
+  articleId?: number | null;
   type: string;
   title: string;
   description: string;
   severity: string;
   source: string;
-  lat?: number;
-  lng?: number;
+  link?: string | null;
+  lat?: number | null;
+  lng?: number | null;
   createdAt: string;
-}
-
-export interface ThreatLevel {
-  level: 1 | 2 | 3 | 4 | 5;
-  label: string;
-  color: string;
 }
 
 export interface Workspace {

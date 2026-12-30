@@ -1,235 +1,132 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { Newspaper, Siren } from 'lucide-react';
+import { Suspense, lazy, useEffect } from 'react';
+import { ListTree, Map as MapIcon, Newspaper, Tv } from 'lucide-react';
+import CommandPalette from './components/CommandPalette';
+import ConfirmDialog from './components/ConfirmDialog';
+import ConnectionBanner from './components/ConnectionBanner';
+import ErrorBoundary from './components/ErrorBoundary';
+import SettingsDialog from './components/SettingsDialog';
 import StatusBar from './components/StatusBar';
 import SummaryTicker from './components/SummaryTicker';
-import SettingsModal from './components/SettingsModal';
-import CommandPalette from './components/CommandPalette';
-import ErrorBoundary from './components/ErrorBoundary';
 import { ToastContainer } from './components/Toast';
 import { useSocket } from './hooks/useSocket';
+import EventPanel from './panels/EventPanel';
+import FeedPanel from './panels/FeedPanel';
+import MediaPanel from './panels/MediaPanel';
+import SituationPanel from './panels/SituationPanel';
+import TimelinePanel from './panels/TimelinePanel';
 import { useBookmarkStore } from './stores/useBookmarkStore';
-import { useOverlayStore } from './stores/useOverlayStore';
+import { useEventStore } from './stores/useEventStore';
+import { useFeedStore } from './stores/useFeedStore';
+import { useMapStore } from './stores/useMapStore';
+import { useOverlayStore, type MobileView } from './stores/useOverlayStore';
 import { useSettingsStore } from './stores/useSettingsStore';
-import { apiFetch } from './lib/api';
-import { describeBriefSource } from './lib/brief';
-
-import { DesignTokensView } from './components/DesignTokensView';
 
 const MapPanel = lazy(() => import('./panels/MapPanel'));
-const FeedPanel = lazy(() => import('./panels/FeedPanel'));
-const MediaPanel = lazy(() => import('./panels/MediaPanel'));
-const ThreatMeter = lazy(() => import('./panels/ThreatMeter'));
-const EventLog = lazy(() => import('./panels/EventLog'));
-const BRIEF_CACHE_MS = 120000;
+const DesignTokensView = lazy(() => import('./components/DesignTokensView'));
 
-// Placeholders take the final size of what they stand in for; a full-height
-// placeholder collapsing to the real card was the page's main layout shift.
-const Skeleton = ({ label, className = '' }: { label: string; className?: string }) => (
-  <div className={`panel wt-skeleton ${className}`} aria-busy="true" aria-label={`${label} yükleniyor`} />
-);
+const VIEWS: Array<{ id: MobileView; label: string; Icon: typeof Tv }> = [
+  { id: 'map', label: 'Harita', Icon: MapIcon },
+  { id: 'feed', label: 'Haberler', Icon: Newspaper },
+  { id: 'events', label: 'Olaylar', Icon: ListTree },
+  { id: 'media', label: 'Yayın', Icon: Tv }
+];
 
-const App = () => {
-  const isDesignTokens =
-    typeof window !== 'undefined' &&
-    (window.location.pathname === '/design-tokens' || window.location.hash === '#design-tokens');
-
+function Dashboard() {
   useSocket();
-  const [sidebarTab, setSidebarTab] = useState<'feed' | 'events'>('feed');
-  const fetchBookmarks = useBookmarkStore((s) => s.fetchBookmarks);
-  const [showBrief, setShowBrief] = useState(false);
-  const [briefLoading, setBriefLoading] = useState(false);
-  const [briefText, setBriefText] = useState('');
-  const [briefModel, setBriefModel] = useState('');
-  const [briefGeneratedAt, setBriefGeneratedAt] = useState('');
-  const commandPaletteOpen = useOverlayStore((s) => s.commandPaletteOpen);
-  const openCommandPalette = useOverlayStore((s) => s.openCommandPalette);
-  const closeCommandPalette = useOverlayStore((s) => s.closeCommandPalette);
-  const briefAbortRef = useRef<AbortController | null>(null);
-  const briefFetchedAtRef = useRef(0);
-
-  const fetchBrief = useCallback(async (force = false) => {
-    const now = Date.now();
-    if (!force && briefText && now - briefFetchedAtRef.current < BRIEF_CACHE_MS) {
-      return;
-    }
-
-    briefAbortRef.current?.abort();
-    const controller = new AbortController();
-    briefAbortRef.current = controller;
-    setBriefLoading(true);
-
-    try {
-      const res = await apiFetch('/api/brief', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ force }),
-        signal: controller.signal
-      });
-      if (!res.ok) {
-        const errJson = await res.json().catch(() => ({}));
-        const message = typeof errJson?.message === 'string' ? errJson.message : `HTTP ${res.status}`;
-        throw new Error(message);
-      }
-
-      const json = await res.json();
-      setBriefText(String(json?.brief ?? ''));
-      setBriefModel(describeBriefSource(String(json?.model ?? ''), json?.modelName ? String(json.modelName) : undefined));
-      setBriefGeneratedAt(String(json?.generatedAt ?? new Date().toISOString()));
-      briefFetchedAtRef.current = Date.now();
-    } catch (err) {
-      if (controller.signal.aborted) return;
-
-      // Say what failed, not what the brief would have said: the previous
-      // text reported "no critical event" whenever the request itself failed.
-      const reason = err instanceof Error && err.message ? err.message : 'Servis yanıt vermedi';
-      setBriefText(`## SON 6 SAATİN ÖZETİ
-- Durum özeti alınamadı: ${reason}. Sunucu bağlantısını ve API anahtarını kontrol edip Yenile'ye basın.`);
-      setBriefModel(describeBriefSource('error'));
-      setBriefGeneratedAt(new Date().toISOString());
-    } finally {
-      if (briefAbortRef.current === controller) {
-        briefAbortRef.current = null;
-        setBriefLoading(false);
-      }
-    }
-  }, [briefText]);
-
-  const openBrief = useCallback(() => {
-    setShowBrief(true);
-    void fetchBrief();
-  }, [fetchBrief]);
+  const { deskTab, mobileView, setDeskTab, setMobileView } = useOverlayStore();
+  const unread = useEventStore((s) => s.unreadCount);
 
   useEffect(() => {
-    return () => {
-      briefAbortRef.current?.abort();
-    };
-  }, []);
-
-  useEffect(() => {
-    // The NVG/FLIR theme picker had no styles behind it and was removed;
-    // drop the stored choice so it cannot resurface as a stray attribute.
-    try {
-      localStorage.removeItem('wartracker-theme');
-    } catch {
-      // storage unavailable (private mode): nothing to clean
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!showBrief) return;
-    const timer = window.setInterval(() => {
-      void fetchBrief(true);
-    }, 90_000);
-    return () => window.clearInterval(timer);
-  }, [showBrief, fetchBrief]);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      const inEditable =
-        target?.tagName === 'INPUT' ||
-        target?.tagName === 'TEXTAREA' ||
-        target?.isContentEditable;
-      if (inEditable) return;
-
-      const key = event.key.toLowerCase();
-      if ((event.ctrlKey && key === 'k') || (event.shiftKey && key === 'p')) {
-        event.preventDefault();
-        openCommandPalette();
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [openCommandPalette]);
-
-  useEffect(() => {
-    void fetchBookmarks();
-  }, [fetchBookmarks]);
-
-  useEffect(() => {
+    void useFeedStore.getState().fetchArticles();
+    void useFeedStore.getState().fetchScanStatus();
+    void useFeedStore.getState().fetchSources();
+    void useEventStore.getState().fetchEvents();
+    void useMapStore.getState().fetchPins();
+    void useMapStore.getState().fetchNewsPins();
+    void useBookmarkStore.getState().fetchBookmarks();
     void useSettingsStore.getState().hydrate();
   }, []);
 
-  if (isDesignTokens) {
-    return <DesignTokensView onClose={() => { window.location.href = '/'; }} />;
-  }
+  const unreadBadge = unread > 0 ? <span className="badge">{unread > 99 ? '99+' : unread}</span> : null;
 
   return (
-    <div className="wt-app">
+    <div className="app" data-view={mobileView}>
       <StatusBar />
-      <SettingsModal />
+      <ConnectionBanner />
 
-      <main className="wt-main">
-        <ErrorBoundary>
-          <Suspense fallback={<Skeleton label="Harita" className="wt-main-map" />}>
-            <div className="wt-main-map">
-              <MapPanel
-                showBrief={showBrief}
-                briefLoading={briefLoading}
-                briefText={briefText}
-                briefModel={briefModel}
-                briefGeneratedAt={briefGeneratedAt}
-                onCloseBrief={() => setShowBrief(false)}
-                onRefreshBrief={() => void fetchBrief(true)}
-              />
-            </div>
-          </Suspense>
-        </ErrorBoundary>
-
-        <div className="wt-main-rail">
-          <ErrorBoundary>
-            <Suspense fallback={<Skeleton label="Tehdit seviyesi" className="wt-threat" />}>
-              <ThreatMeter />
-            </Suspense>
+      <main className="desk">
+        <div className="rail">
+          <ErrorBoundary name="Durum">
+            <SituationPanel />
           </ErrorBoundary>
+          <div className="desk-lists">
+            <div className="desk-tabs" role="tablist" aria-label="Liste">
+              <button type="button" role="tab" id="tab-feed" aria-controls="desk-panel" aria-selected={deskTab === 'feed'} onClick={() => setDeskTab('feed')}>
+                Haberler
+              </button>
+              <button type="button" role="tab" id="tab-events" aria-controls="desk-panel" aria-selected={deskTab === 'events'} onClick={() => setDeskTab('events')}>
+                Olaylar
+                {unreadBadge}
+              </button>
+            </div>
+            <div id="desk-panel" className="desk-panel" role="tabpanel" aria-labelledby={`tab-${deskTab}`}>
+              <ErrorBoundary name={deskTab === 'feed' ? 'Haber listesi' : 'Olay listesi'} key={deskTab}>
+                {deskTab === 'feed' ? <FeedPanel /> : <EventPanel />}
+              </ErrorBoundary>
+            </div>
+          </div>
+        </div>
 
-          <div className="wt-main-media">
-            <ErrorBoundary>
-              <Suspense fallback={<Skeleton label="Canlı yayın" />}>
-                <MediaPanel />
+        <div className="stage">
+          <div className="stage-map">
+            <ErrorBoundary name="Harita">
+              <Suspense fallback={<div className="skeleton map-loading" role="status" aria-label="Harita yükleniyor" />}>
+                <MapPanel />
               </Suspense>
             </ErrorBoundary>
           </div>
-
-          <div className="segment-container" role="tablist" aria-label="Sağ panel" style={{ flexShrink: 0 }}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={sidebarTab === 'feed'}
-              className={`segment-item${sidebarTab === 'feed' ? ' segment-item-active' : ''}`}
-              onClick={() => setSidebarTab('feed')}
-            >
-              <Newspaper size={14} strokeWidth={1.75} aria-hidden="true" />
-              Haber akışı
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={sidebarTab === 'events'}
-              className={`segment-item${sidebarTab === 'events' ? ' segment-item-active' : ''}`}
-              onClick={() => setSidebarTab('events')}
-            >
-              <Siren size={14} strokeWidth={1.75} aria-hidden="true" />
-              Kritik olaylar
-            </button>
-          </div>
-
-          <div className="wt-main-feed">
-            <ErrorBoundary>
-              <Suspense fallback={<Skeleton label={sidebarTab === 'feed' ? 'Haberler' : 'Kritik olaylar'} />}>
-                {sidebarTab === 'feed' ? <FeedPanel onOpenBrief={openBrief} /> : <EventLog />}
-              </Suspense>
+          <div className="stage-media">
+            <ErrorBoundary name="Canlı yayın">
+              <MediaPanel />
             </ErrorBoundary>
           </div>
+          <ErrorBoundary name="Olay şeridi">
+            <TimelinePanel />
+          </ErrorBoundary>
         </div>
       </main>
 
       <SummaryTicker />
-      <CommandPalette open={commandPaletteOpen} onClose={closeCommandPalette} />
+
+      <nav className="tabbar" aria-label="Görünüm">
+        {VIEWS.map(({ id, label, Icon }) => (
+          <button key={id} type="button" aria-current={mobileView === id ? 'page' : undefined} onClick={() => setMobileView(id)}>
+            <span>
+              <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
+              {id === 'events' ? unreadBadge : null}
+            </span>
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      <SettingsDialog />
+      <CommandPalette />
+      <ConfirmDialog />
       <ToastContainer />
     </div>
   );
-};
+}
+
+function App() {
+  if (window.location.pathname === '/design-tokens' || window.location.hash === '#design-tokens') {
+    return (
+      <Suspense fallback={null}>
+        <DesignTokensView />
+      </Suspense>
+    );
+  }
+  return <Dashboard />;
+}
 
 export default App;

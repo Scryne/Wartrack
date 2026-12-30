@@ -1,5 +1,5 @@
 import { useAuthStore } from "../stores/useAuthStore";
-import { showToast } from "../components/Toast";
+import { showToast } from "./toast";
 
 const fromEnv = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
 

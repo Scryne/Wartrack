@@ -30,8 +30,8 @@ describe("StatusBar", () => {
 
     render(<StatusBar />);
 
-    expect(screen.getByText("CANLI")).toBeInTheDocument();
-    expect(screen.getByText("YÜKSEK RİSK")).toBeInTheDocument();
+    expect(screen.getByText("Canlı")).toBeInTheDocument();
+    expect(screen.getByText("Yüksek risk")).toBeInTheDocument();
     expect(screen.getByText("1 izlenen haber")).toBeInTheDocument();
   });
 
@@ -41,20 +41,20 @@ describe("StatusBar", () => {
     useSettingsStore.setState({ open: false });
     const { unmount } = render(<StatusBar />);
 
-    fireEvent.click(screen.getByRole("button", { name: /ANAHTAR GEREKLİ/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Anahtar gerekli/ }));
     expect(useSettingsStore.getState()).toMatchObject({ open: true, openTab: "security" });
-    expect(screen.queryByText("BAĞLANTI YOK")).not.toBeInTheDocument();
+    expect(screen.queryByText("Bağlantı yok")).not.toBeInTheDocument();
     unmount();
 
     useAuthStore.setState({ apiKey: "wrong-key" });
     render(<StatusBar />);
-    expect(screen.getByRole("button", { name: /ANAHTAR GEÇERSİZ/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Anahtar geçersiz/ })).toBeInTheDocument();
   });
 
   it("still says the server is unreachable when that is the problem", () => {
     useConnectionStore.setState({ connected: false, problem: "offline" });
     render(<StatusBar />);
-    expect(screen.getByText("BAĞLANTI YOK")).toBeInTheDocument();
+    expect(screen.getByText("Bağlantı yok")).toBeInTheDocument();
   });
 
   it("goes back to normal once connected", () => {

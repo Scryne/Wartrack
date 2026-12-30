@@ -1,140 +1,131 @@
-import { Fragment, type ReactNode } from 'react';
-import { Star } from 'lucide-react';
+import { memo, useMemo } from 'react';
+import { Bookmark, MapPin } from 'lucide-react';
 import type { Article } from '../types';
-import { useBookmarkStore } from '../stores/useBookmarkStore';
-import { useWatchlistStore } from '../stores/useWatchlistStore';
+import { newsCategory } from '../data/categories';
+import { findAll } from '../lib/fold';
 import { toSafeHref } from '../lib/safeUrl';
-import { formatRelativeTime } from '../lib/time';
-
-const CRITICAL = ['strike', 'attack', 'missile', 'bomb', 'nuclear', 'explosion', 'killed', 'war', 'intercept', 'launch', 'fire', 'drone'];
+import { CRITICAL_SEVERITY, SEVERITY_LABEL, toLevel } from '../lib/threat';
+import { formatFull, formatRelativeTime } from '../lib/time';
+import { matchedKeywords, watchRanges } from '../lib/watch';
+import { useBookmarkStore } from '../stores/useBookmarkStore';
+import { isInTheatre } from '../stores/useFeedStore';
+import { useMapStore } from '../stores/useMapStore';
+import { useOverlayStore } from '../stores/useOverlayStore';
+import { useWatchlistStore } from '../stores/useWatchlistStore';
+import Highlight from './Highlight';
 
 /** The summarizer's answer for stories outside the theatre; not a summary. */
 const OFF_TOPIC_SUMMARY = 'Bölgesel çatışmayla doğrudan ilgisi yok.';
 
-const CATEGORY: Record<string, { label: string; color: string }> = {
-  haber: { label: 'Haber', color: 'var(--color-chart-6)' },
-  bölge: { label: 'Bölge', color: 'var(--color-chart-2)' },
-  bolge: { label: 'Bölge', color: 'var(--color-chart-2)' },
-  savunma: { label: 'Savunma', color: 'var(--color-chart-4)' },
-  analiz: { label: 'Analiz', color: 'var(--color-chart-3)' }
-};
-
-const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-function renderHighlighted(text: string, terms: string[], className: string): ReactNode {
-  if (!terms.length) return text;
-  const pattern = terms.map((k) => escapeRegex(k)).join('|');
-  const re = new RegExp(`(${pattern})`, 'gi');
-  const parts = text.split(re);
-  return parts.map((part, idx) => {
-    if (!part) return null;
-    const matched = terms.some((term) => part.toLowerCase() === term.toLowerCase());
-    if (!matched) return <Fragment key={`${part}-${idx}`}>{part}</Fragment>;
-    return (
-      <mark key={`${part}-${idx}`} className={className}>
-        {part}
-      </mark>
-    );
-  });
+function reliabilityText(article: Article): string | null {
+  if (typeof article.reliabilityScore !== 'number') return null;
+  return article.insufficientData ? 'Güvenilirlik için veri yetersiz' : `Güvenilirlik %${article.reliabilityScore}`;
 }
 
-function reliabilityTone(score: number): string {
-  if (score >= 75) return 'var(--color-success)';
-  if (score >= 50) return 'var(--color-warning)';
-  return 'var(--color-threat-4)';
-}
-
-const FeedCard = ({ article, query, forceBookmarkBorder = false }: { article: Article; query: string; forceBookmarkBorder?: boolean }) => {
+function FeedCard({ article, query, now }: { article: Article; query: string; now: number }) {
   const toggle = useBookmarkStore((s) => s.toggle);
-  const saved = useBookmarkStore((s) => s.isBookmarked(article.id));
-  const matches = useWatchlistStore((s) => s.matches);
-  const isCritical = CRITICAL.some((k) => article.title.toLowerCase().includes(k));
-  const watchMatches = matches(`${article.title} ${article.description ?? ''}`);
-  const isWatched = watchMatches.length > 0;
-  const category = CATEGORY[article.category] ?? { label: article.category, color: 'var(--color-chart-6)' };
+  const saved = useBookmarkStore((s) => s.ids.has(article.id));
+  const keywords = useWatchlistStore((s) => s.keywords);
+  const watched = useMemo(() => matchedKeywords(article, keywords), [article, keywords]);
+  const category = newsCategory(article.category);
+  const level = article.severity ? toLevel(article.severity) : null;
 
-  const title = isWatched
-    ? renderHighlighted(article.title, watchMatches, 'wt-mark-watch')
-    : query
-      ? renderHighlighted(article.title, [query], 'wt-mark-search')
-      : article.title;
+  const mark = (text: string) => {
+    const ranges = query ? findAll(text, query) : watchRanges(text, watched);
+    return <Highlight text={text} ranges={ranges} kind={query ? 'search' : 'watch'} />;
+  };
 
   // article.link is third-party feed content. React renders a javascript: href
   // verbatim (it only warns), so the scheme has to be checked here. An
   // unusable link drops href entirely rather than rendering a dead anchor.
   const safeHref = toSafeHref(article.link);
+  const summary = article.aiSummary && article.aiSummary.trim() !== OFF_TOPIC_SUMMARY ? article.aiSummary : null;
+  const reliability = reliabilityText(article);
+  const sources = article.corroborationCount ?? 1;
+  const placed = isInTheatre(article) && typeof article.lat === 'number' && typeof article.lng === 'number';
 
-  const summary =
-    article.aiSummary &&
-    article.aiSummary.length > 25 &&
-    article.aiSummary.trim() !== OFF_TOPIC_SUMMARY &&
-    !article.aiSummary.includes('undefined') &&
-    !article.aiSummary.includes('Özetlemek') &&
-    !article.aiSummary.includes('summarize')
-      ? article.aiSummary
-      : null;
-
-  const accent = forceBookmarkBorder || saved
-    ? 'saved'
-    : isWatched
-      ? 'watched'
-      : isCritical
-        ? 'critical'
-        : undefined;
-
-  const published = new Date(article.pubDate);
+  const showOnMap = () => {
+    useOverlayStore.getState().setMobileView('map');
+    useMapStore.getState().goTo({ kind: 'point', lat: article.lat as number, lng: article.lng as number, articleId: article.id });
+  };
 
   return (
-    <article className="wt-card" data-accent={accent}>
-      <div className="wt-card-meta">
-        <span className="wt-card-source">{article.source}</span>
-        <span className="wt-card-category">
-          <span className="wt-dot" style={{ background: category.color }} aria-hidden="true" />
+    <article
+      className="card"
+      onPointerEnter={placed ? () => useMapStore.getState().setHoveredArticle(article.id) : undefined}
+      onPointerLeave={placed ? () => useMapStore.getState().setHoveredArticle(null) : undefined}
+    >
+      <p className="card-meta">
+        <span className="card-source">{article.source}</span>
+        <span className="card-cat" style={{ '--c': category.color } as React.CSSProperties}>
           {category.label}
         </span>
-        {typeof article.reliabilityScore === 'number' ? (
-          <span
-            className="wt-card-reliability"
-            style={{ color: reliabilityTone(article.reliabilityScore) }}
-            title={Array.isArray(article.reliabilitySignals) ? article.reliabilitySignals.join(' · ') : undefined}
-          >
-            Güvenilirlik %{article.reliabilityScore}
+        {level !== null && level >= CRITICAL_SEVERITY ? (
+          <span className="sev" data-level={level}>
+            {SEVERITY_LABEL[level]}
           </span>
         ) : null}
-        {isWatched ? <span className="wt-card-flag">İzleniyor</span> : null}
-        <time
-          className="wt-card-time"
-          dateTime={article.pubDate}
-          title={Number.isNaN(published.getTime()) ? undefined : published.toLocaleString('tr-TR')}
-        >
-          {formatRelativeTime(article.pubDate)}
+        {watched.length > 0 ? <span className="card-watch">İzleniyor: {watched.join(', ')}</span> : null}
+        <time dateTime={article.pubDate} title={formatFull(article.pubDate)}>
+          {formatRelativeTime(article.pubDate, now)}
         </time>
-      </div>
+      </p>
 
-      <h3 className="wt-card-title" data-critical={isCritical}>
+      <h3 className="card-title" lang="en">
         {safeHref ? (
-          <a href={safeHref} target="_blank" rel="noopener noreferrer" className="wt-card-link">
-            {title}
+          <a href={safeHref} target="_blank" rel="noopener noreferrer">
+            {mark(article.title)}
           </a>
         ) : (
-          title
+          mark(article.title)
         )}
       </h3>
 
-      {summary ? <p className="wt-card-summary">{summary}</p> : null}
+      {/* Written by a model from the source text, and it can be wrong: say so. */}
+      {summary ? (
+        <p className="card-summary">
+          {mark(summary)} <span className="card-by">Makine özeti</span>
+        </p>
+      ) : null}
 
-      <button
-        type="button"
-        className="wt-card-save"
-        data-saved={saved}
-        aria-pressed={saved}
-        aria-label={saved ? 'Kaydı kaldır' : 'Haberi kaydet'}
-        onClick={() => void toggle(article.id).catch(() => undefined)}
-      >
-        <Star size={15} strokeWidth={1.75} fill={saved ? 'currentColor' : 'none'} />
-      </button>
+      <div className="card-foot">
+        {reliability ? (
+          <details className="card-why">
+            <summary>
+              {reliability}
+              {sources > 1 ? `, ${sources} bağımsız kaynak` : ''}
+            </summary>
+            {article.reliabilitySignals && article.reliabilitySignals.length > 0 ? (
+              <ul>
+                {article.reliabilitySignals.map((signal) => (
+                  <li key={signal}>{signal}</li>
+                ))}
+              </ul>
+            ) : (
+              <p>Bu puan için ayrıntı gönderilmedi.</p>
+            )}
+          </details>
+        ) : (
+          <span />
+        )}
+        {placed ? (
+          <button type="button" className="icon-btn icon-btn-sm" aria-label="Haritada göster" title="Haritada göster" onClick={showOnMap}>
+            <MapPin size={15} strokeWidth={1.75} />
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="icon-btn icon-btn-sm"
+          aria-pressed={saved}
+          aria-label={saved ? 'Kaydedilenlerden çıkar' : 'Haberi kaydet'}
+          title={saved ? 'Kaydedilenlerden çıkar' : 'Haberi kaydet'}
+          onClick={() => void toggle(article)}
+        >
+          <Bookmark size={15} strokeWidth={1.75} fill={saved ? 'currentColor' : 'none'} />
+        </button>
+      </div>
     </article>
   );
-};
+}
 
-export default FeedCard;
+export default memo(FeedCard);

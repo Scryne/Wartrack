@@ -1,74 +1,111 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pause, Play, Sparkles } from 'lucide-react';
-import { hasDisallowedScript, sanitizeTextOutput } from '../lib/textGuard';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { apiFetch } from '../lib/api';
+import { expectOk } from '../lib/failure';
+import { hasDisallowedScript, sanitizeTextOutput } from '../lib/textGuard';
 
-interface TickerSummary {
+interface WireSummary {
   id: number;
   source: string;
   aiSummary: string;
 }
 
+const TURN_MS = 9_000;
+const POLL_MS = 60_000;
+
+/**
+ * The latest Turkish summaries, one at a time like a wire desk. The scrolling
+ * strip this replaces could not be read faster or slower than it moved.
+ */
 function SummaryTicker() {
-  const [items, setItems] = useState<TickerSummary[]>([]);
-  const [paused, setPaused] = useState(false);
+  const [items, setItems] = useState<WireSummary[]>([]);
+  const [index, setIndex] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const [paused, setPaused] = useState(reducedMotion);
+  const held = useRef(false);
 
   const fetchLatest = useCallback(async () => {
     try {
-      const response = await apiFetch('/api/summarize/latest?limit=5');
-      if (!response.ok) return;
-      const data = (await response.json()) as TickerSummary[];
-      if (Array.isArray(data)) {
-        setItems(
-          data
-            .map((item) => ({
-              ...item,
-              aiSummary: sanitizeTextOutput(String(item.aiSummary ?? ''))
-            }))
-            .filter((item) => item.aiSummary.length > 0 && !hasDisallowedScript(item.aiSummary))
-        );
-      }
+      const response = await expectOk(await apiFetch('/api/summarize/latest?limit=8'));
+      const data = (await response.json()) as WireSummary[];
+      setItems(
+        data
+          .map((item) => ({ ...item, aiSummary: sanitizeTextOutput(String(item.aiSummary ?? '')) }))
+          .filter((item) => item.aiSummary.length > 0 && !hasDisallowedScript(item.aiSummary))
+      );
+      setFailed(false);
     } catch {
-      return;
+      setFailed(true);
     }
   }, []);
 
   useEffect(() => {
     void fetchLatest();
-    const timer = setInterval(() => void fetchLatest(), 60_000);
+    const timer = setInterval(() => void fetchLatest(), POLL_MS);
     return () => clearInterval(timer);
   }, [fetchLatest]);
 
-  const stream = useMemo(() => {
-    const compact = (text: string) => (text.length > 140 ? `${text.slice(0, 140).trim()}…` : text);
-    if (items.length === 0) return 'Özet bekleniyor: yeni haberler yerel modelle Türkçe özetleniyor.';
-    return items.map((item) => `${item.source}: ${compact(item.aiSummary)}`).join('   ·   ');
-  }, [items]);
+  useEffect(() => {
+    if (paused || items.length < 2) return;
+    const timer = setInterval(() => {
+      if (!held.current && !document.hidden) setIndex((i) => i + 1);
+    }, TURN_MS);
+    return () => clearInterval(timer);
+  }, [paused, items.length]);
+
+  const step = (by: number) => {
+    setPaused(true);
+    setIndex((i) => (i + by + items.length) % items.length);
+  };
+  const current = items.length > 0 ? items[index % items.length] : undefined;
 
   return (
-    <footer className="wt-ticker" aria-label="Son özetler">
-      <span className="wt-ticker-label">
-        <Sparkles size={13} strokeWidth={1.75} aria-hidden="true" />
-        Son özetler
-      </span>
-
-      <div className="wt-ticker-track">
-        {/* Duplicated for a seamless loop; the copy is hidden from assistive tech. */}
-        <div className="wt-ticker-run" data-paused={paused}>
-          <span>{stream}</span>
-          <span aria-hidden="true">{stream}</span>
-        </div>
-      </div>
-
-      <button
-        type="button"
-        className="btn-ghost wt-icon-button wt-ticker-toggle"
-        aria-pressed={paused}
-        aria-label={paused ? 'Kaydırmayı sürdür' : 'Kaydırmayı durdur'}
-        onClick={() => setPaused((v) => !v)}
-      >
-        {paused ? <Play size={14} strokeWidth={1.75} /> : <Pause size={14} strokeWidth={1.75} />}
-      </button>
+    <footer
+      className="wire"
+      aria-label="Son özetler"
+      onPointerEnter={() => {
+        held.current = true;
+      }}
+      onPointerLeave={() => {
+        held.current = false;
+      }}
+    >
+      <span className="wire-label">Son özetler</span>
+      <p className="wire-text" key={current?.id ?? 'none'} title={current?.aiSummary}>
+        {current ? (
+          <>
+            <strong>{current.source}</strong> {current.aiSummary}
+          </>
+        ) : failed ? (
+          'Özetler alınamadı, bir dakika içinde yeniden denenecek.'
+        ) : (
+          'Henüz özet yok. Yeni haberler model çalışırken Türkçe özetlenir.'
+        )}
+      </p>
+      {items.length > 1 ? (
+        <span className="wire-nav">
+          <span className="wire-pos">
+            {(index % items.length) + 1}/{items.length}
+          </span>
+          <button type="button" className="icon-btn icon-btn-sm" aria-label="Önceki özet" onClick={() => step(-1)}>
+            <ChevronLeft size={15} strokeWidth={2} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn icon-btn-sm"
+            aria-label={paused ? 'Özetleri sürdür' : 'Özetleri durdur'}
+            title={paused ? 'Sürdür' : 'Durdur'}
+            onClick={() => setPaused((v) => !v)}
+          >
+            {paused ? <Play size={14} strokeWidth={2} /> : <Pause size={14} strokeWidth={2} />}
+          </button>
+          <button type="button" className="icon-btn icon-btn-sm" aria-label="Sonraki özet" onClick={() => step(1)}>
+            <ChevronRight size={15} strokeWidth={2} />
+          </button>
+        </span>
+      ) : null}
     </footer>
   );
 }

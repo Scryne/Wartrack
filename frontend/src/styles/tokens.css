@@ -1,0 +1,129 @@
+/*
+ * Every colour, size and duration in the interface. DESIGN.md, section 4A,
+ * says why these; nothing outside this file writes a literal colour.
+ */
+:root {
+  --font-ui: 'Archivo Variable', 'Segoe UI', system-ui, sans-serif;
+  /* The sources' own words, and nothing else. */
+  --font-source: 'Source Serif 4 Variable', Georgia, serif;
+
+  --t-1: 0.75rem;
+  --t-2: 0.8125rem;
+  --t-3: 0.875rem;
+  --t-4: 1rem;
+  --t-5: 1.375rem;
+  --t-6: 1.75rem;
+
+  --r: 6px;
+  --r-lg: 10px;
+
+  --quick: 120ms;
+  --move: 220ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Map panes sit under all of these inside their own stacking context. */
+  --z-float: 10;
+  --z-drawer: 20;
+  --z-dialog: 40;
+  --z-confirm: 50;
+  --z-toast: 60;
+}
+
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+
+  --paper: #e8edf0;
+  --sheet: #ffffff;
+  --well: #f1f4f6;
+  --line: #dbe2e7;
+  --line-strong: #87959f;
+  --ink: #12202a;
+  --ink-2: #465661;
+  --ink-3: #586671;
+  --on-ink: #ffffff;
+
+  --sea: #0a6a7b;
+  --sea-wash: #dbecef;
+  --focus: #0a6a7b;
+
+  --ok: #1d7a4c;
+  --bad: #a81627;
+  --bad-wash: #fbe9e9;
+  --warn-wash: #fbf0d9;
+
+  --sev-1: #97a5af;
+  --sev-2: #6f8793;
+  --sev-3: #d6941a;
+  --sev-4: #dd551a;
+  --sev-5: #b01528;
+  --sev-1-ink: #586671;
+  --sev-2-ink: #465661;
+  --sev-3-ink: #835300;
+  --sev-4-ink: #ac3a08;
+  --sev-5-ink: #a01224;
+
+  --cat-haber: #53687a;
+  --cat-bolge: #0b8295;
+  --cat-savunma: #4a55c0;
+  --cat-analiz: #94499f;
+
+  --draw-red: #c8203a;
+  --draw-blue: #2456c4;
+  --draw-green: #1a8350;
+  --draw-ink: #12202a;
+
+  --scrim: rgb(18 32 42 / 0.42);
+  --lift: 0 1px 2px rgb(18 32 42 / 0.1), 0 6px 20px -6px rgb(18 32 42 / 0.22);
+  --lift-high: 0 2px 6px rgb(18 32 42 / 0.12), 0 24px 60px -16px rgb(18 32 42 / 0.4);
+  --sheen: rgb(255 255 255 / 0.6);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --paper: #0a1013;
+  --sheet: #121a1f;
+  --well: #1a252b;
+  --line: #24313a;
+  --line-strong: #647783;
+  --ink: #e9eff2;
+  --ink-2: #b0bec7;
+  --ink-3: #8798a3;
+  --on-ink: #0e161a;
+
+  --sea: #62c6d4;
+  --sea-wash: #14363d;
+  --focus: #62c6d4;
+
+  --ok: #5ec48f;
+  --bad: #ff8088;
+  --bad-wash: #3a1a20;
+  --warn-wash: #33270f;
+
+  --sev-1: #647783;
+  --sev-2: #7f97a4;
+  --sev-3: #e3aa3c;
+  --sev-4: #f3743a;
+  --sev-5: #f0405a;
+  --sev-1-ink: #8798a3;
+  --sev-2-ink: #b0bec7;
+  --sev-3-ink: #ecbd62;
+  --sev-4-ink: #ff9667;
+  --sev-5-ink: #ff8593;
+
+  --cat-haber: #a3b6c4;
+  --cat-bolge: #4cc0cf;
+  --cat-savunma: #96a0ff;
+  --cat-analiz: #d793e2;
+
+  --draw-red: #ff6176;
+  --draw-blue: #7fa6ff;
+  --draw-green: #5fd19a;
+  --draw-ink: #e9eff2;
+
+  --scrim: rgb(3 6 8 / 0.66);
+  --lift: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -8px rgb(0 0 0 / 0.7);
+  --lift-high: 0 2px 6px rgb(0 0 0 / 0.5), 0 28px 70px -16px rgb(0 0 0 / 0.85);
+  --sheen: rgb(255 255 255 / 0.05);
+}

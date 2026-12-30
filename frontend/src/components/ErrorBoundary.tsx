@@ -1,6 +1,8 @@
-import React from "react";
+import React from 'react';
 
 interface ErrorBoundaryProps {
+  /** What broke, in the operator's words: "Harita", "Haber listesi". */
+  name: string;
   children: React.ReactNode;
 }
 
@@ -19,52 +21,25 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
-    console.error("[PanelError]", error, errorInfo);
+    console.error(`[${this.props.name}]`, error, errorInfo);
   }
 
   render(): React.ReactNode {
-    if (this.state.hasError) {
-      return (
-        <div
-          style={{
-            width: "100%",
-            height: "100%",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 10,
-            borderRadius: "var(--radius-md)",
-            border: "1px solid var(--danger)",
-            background: "var(--bg-1)",
-            color: "var(--text-1)"
-          }}
-        >
-          <span style={{ fontFamily: "var(--font-mono)", fontSize: 11, letterSpacing: 1 }}>
-            Panel yüklenemedi
-          </span>
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            style={{
-              border: "1px solid var(--danger)",
-              background: "var(--danger-dim)",
-              color: "var(--text-1)",
-              borderRadius: "var(--radius-sm)",
-              padding: "4px 10px",
-              cursor: "pointer",
-              fontFamily: "var(--font-mono)",
-              fontSize: 10,
-              letterSpacing: 0.8
-            }}
-          >
-            Yenile
+    if (!this.state.hasError) return this.props.children;
+    return (
+      <div className="empty empty-fill" role="alert">
+        <p className="empty-title">{this.props.name} açılamadı</p>
+        <p className="empty-body">Diğer bölümler çalışmaya devam ediyor. Yeniden açmak sorunu çözmezse sayfayı yenileyin.</p>
+        <div className="empty-actions">
+          <button type="button" className="btn" onClick={() => this.setState({ hasError: false })}>
+            Yeniden aç
+          </button>
+          <button type="button" className="btn btn-quiet" onClick={() => window.location.reload()}>
+            Sayfayı yenile
           </button>
         </div>
-      );
-    }
-
-    return this.props.children;
+      </div>
+    );
   }
 }
 

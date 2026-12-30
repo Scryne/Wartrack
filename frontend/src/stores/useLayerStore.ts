@@ -1,12 +1,10 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-interface LayerState {
-  nuclear: boolean;
-  sam: boolean;
-  heatmap: boolean;
-  rangeRings: boolean;
-  toggle: (layer: 'nuclear' | 'sam' | 'heatmap' | 'rangeRings') => void;
+export type MapLayer = 'nuclear' | 'sam' | 'heatmap';
+
+interface LayerState extends Record<MapLayer, boolean> {
+  toggle: (layer: MapLayer) => void;
 }
 
 export const useLayerStore = create<LayerState>()(
@@ -15,9 +13,8 @@ export const useLayerStore = create<LayerState>()(
       nuclear: false,
       sam: false,
       heatmap: false,
-      rangeRings: false,
       toggle: (layer) => set((s) => ({ [layer]: !s[layer] }))
     }),
-    { name: 'wt-layers' }
+    { name: 'wt-layers', partialize: ({ nuclear, sam, heatmap }) => ({ nuclear, sam, heatmap }) }
   )
 );

@@ -1,105 +1,66 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
-import { CAT_COLOR, PIN_COLOR } from '../panels/mapPanel/mapUtils';
+import { ListFilter, X } from 'lucide-react';
+import { NEWS_CATEGORIES, PIN_CATEGORIES } from '../data/categories';
+import { useMapStore } from '../stores/useMapStore';
 
-interface LegendItem {
-  key: string;
-  label: string;
-  color: string;
-  shape: 'dot' | 'diamond';
-}
-
-// Each entry draws the marker it filters, so the legend reads as the map does.
-const NEWS_ITEMS: LegendItem[] = [
-  { key: 'haber', label: 'Haber', color: CAT_COLOR.haber, shape: 'dot' },
-  { key: 'bölge', label: 'Bölge kaynağı', color: CAT_COLOR['bölge'], shape: 'dot' },
-  { key: 'savunma', label: 'Savunma', color: CAT_COLOR.savunma, shape: 'dot' },
-  { key: 'analiz', label: 'Analiz', color: CAT_COLOR.analiz, shape: 'dot' }
-];
-
-const PIN_ITEMS: LegendItem[] = [
-  { key: 'strike', label: 'Taarruz', color: PIN_COLOR.strike, shape: 'diamond' },
-  { key: 'movement', label: 'Hareket', color: PIN_COLOR.movement, shape: 'diamond' },
-  { key: 'nuclear', label: 'Nükleer', color: PIN_COLOR.nuclear, shape: 'diamond' },
-  { key: 'naval', label: 'Deniz', color: PIN_COLOR.naval, shape: 'diamond' },
-  { key: 'air', label: 'Hava', color: PIN_COLOR.air, shape: 'diamond' },
-  { key: 'info', label: 'Bilgi', color: PIN_COLOR.info, shape: 'diamond' }
-];
-
-const STATES = [
-  { label: 'Kritik başlık', color: 'var(--color-danger)' },
-  { label: 'İzlenen kelime', color: 'var(--color-warning)' },
-  { label: 'Kaydedilen', color: 'var(--color-accent)' }
-];
-
-interface MapLegendProps {
-  selectedKeys: string[];
-  onToggle: (key: string) => void;
-  onReset: () => void;
-  onHover: (key: string | null) => void;
-}
-
-function Swatch({ color, shape }: { color: string; shape: 'dot' | 'diamond' | 'ring' }) {
-  return <span className={`wt-legend-swatch wt-legend-${shape}`} style={{ '--marker-color': color } as React.CSSProperties} aria-hidden="true" />;
-}
-
-function MapLegend({ selectedKeys, onToggle, onReset, onHover }: MapLegendProps) {
+/** Each entry draws the mark it filters, so the legend reads as the map does. */
+function MapLegend() {
   const [open, setOpen] = useState(false);
-  const selectedCount = selectedKeys.length;
+  const { legendFilters, toggleLegendFilter, clearLegendFilters, setHoveredLegendKey } = useMapStore();
 
-  const renderGroup = (title: string, items: LegendItem[]) => (
-    <div className="wt-legend-group">
-      <p className="wt-eyebrow">{title}</p>
-      {items.map((item) => (
-        <button
-          key={item.key}
-          type="button"
-          className="wt-legend-item"
-          aria-pressed={selectedKeys.includes(item.key)}
-          onClick={() => onToggle(item.key)}
-          onMouseEnter={() => onHover(item.key)}
-          onMouseLeave={() => onHover(null)}
-          onFocus={() => onHover(item.key)}
-          onBlur={() => onHover(null)}
-        >
-          <Swatch color={item.color} shape={item.shape} />
-          {item.label}
-        </button>
-      ))}
-    </div>
+  const entry = (key: string, label: string, swatch: React.ReactNode) => (
+    <button
+      key={key}
+      type="button"
+      className="legend-item"
+      aria-pressed={legendFilters.includes(key)}
+      onClick={() => toggleLegendFilter(key)}
+      onPointerEnter={() => setHoveredLegendKey(key)}
+      onPointerLeave={() => setHoveredLegendKey(null)}
+      onFocus={() => setHoveredLegendKey(key)}
+      onBlur={() => setHoveredLegendKey(null)}
+    >
+      {swatch}
+      {label}
+    </button>
   );
 
   return (
-    <div className="wt-map-control wt-legend" data-open={open}>
-      <div className="wt-legend-head">
-        <button type="button" className="wt-legend-toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-          Lejant
-          {selectedCount > 0 ? <span className="wt-count">{selectedCount} filtre</span> : null}
-          {open ? <ChevronDown size={14} strokeWidth={1.75} /> : <ChevronUp size={14} strokeWidth={1.75} />}
+    <div className="legend" data-open={open}>
+      {open ? (
+        <div className="legend-body" id="legend-body">
+          <p className="legend-head">Haber noktaları</p>
+          <div className="legend-grid">
+            {NEWS_CATEGORIES.map((c) => entry(c.key, c.label, <span className="mk-dot" style={{ '--c': c.color } as React.CSSProperties} aria-hidden="true" />))}
+          </div>
+          <p className="legend-head">Elle konan işaretler</p>
+          <div className="legend-grid">
+            {PIN_CATEGORIES.map(({ key, label, Icon }) => entry(key, label, <Icon size={15} strokeWidth={2} aria-hidden="true" />))}
+          </div>
+          <ul className="legend-notes">
+            <li>
+              <span className="mk-dot is-critical" aria-hidden="true" /> Kritik haber
+            </li>
+            <li>
+              <span className="mk-dot is-watched" aria-hidden="true" /> İzlenen kelime
+            </li>
+            <li>
+              <span className="mk-dot is-saved" aria-hidden="true" /> Kaydedilen
+            </li>
+          </ul>
+        </div>
+      ) : null}
+      <div className="legend-bar">
+        <button type="button" className="map-btn" aria-expanded={open} aria-controls="legend-body" onClick={() => setOpen((v) => !v)}>
+          <ListFilter size={15} strokeWidth={1.75} aria-hidden="true" />
+          Lejant{legendFilters.length > 0 ? ` · ${legendFilters.length} süzgeç` : ''}
         </button>
-        {open && selectedCount > 0 ? (
-          <button type="button" className="btn-ghost" onClick={onReset}>
-            Filtreleri temizle
+        {legendFilters.length > 0 ? (
+          <button type="button" className="map-btn" aria-label="Harita süzgecini kaldır" title="Süzgeci kaldır" onClick={clearLegendFilters}>
+            <X size={15} strokeWidth={2} />
           </button>
         ) : null}
       </div>
-
-      {open ? (
-        <div className="wt-legend-body">
-          <p className="wt-legend-hint">Bir kategoriye basınca harita yalnız onu gösterir.</p>
-          {renderGroup('Haberler', NEWS_ITEMS)}
-          {renderGroup('Elle konan işaretler', PIN_ITEMS)}
-          <div className="wt-legend-group">
-            <p className="wt-eyebrow">Vurgular</p>
-            {STATES.map((state) => (
-              <span key={state.label} className="wt-legend-item wt-legend-static">
-                <Swatch color={state.color} shape="ring" />
-                {state.label}
-              </span>
-            ))}
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

@@ -1,185 +1,141 @@
 import { useEffect } from 'react';
 import { socket } from '../lib/socket';
-import { useFeedStore } from '../stores/useFeedStore';
-import { useEventStore } from '../stores/useEventStore';
-import { useMapStore } from '../stores/useMapStore';
-import { useConnectionStore } from '../stores/useConnectionStore';
-import { useSettingsStore } from '../stores/useSettingsStore';
-import { useAuthStore } from '../stores/useAuthStore';
-import type { Article, Event as WarEvent, Pin } from '../types';
-import { apiFetch } from '../lib/api';
-
 import { playTacticalPulse } from '../lib/audio';
+import { showToast } from '../lib/toast';
+import { CRITICAL_SEVERITY, type ThreatLevel } from '../lib/threat';
+import { useAuthStore } from '../stores/useAuthStore';
+import { useBookmarkStore } from '../stores/useBookmarkStore';
+import { useConnectionStore } from '../stores/useConnectionStore';
+import { useEventStore } from '../stores/useEventStore';
+import { useFeedStore } from '../stores/useFeedStore';
+import { useMapStore } from '../stores/useMapStore';
+import { useSettingsStore } from '../stores/useSettingsStore';
+import type { Article, Event as WarEvent, Pin } from '../types';
+
+/** Everything the stream would have delivered while it was down. */
+export async function resync(): Promise<number> {
+  const [caughtUp] = await Promise.all([
+    useFeedStore.getState().syncLatest(),
+    useFeedStore.getState().fetchScanStatus(),
+    useMapStore.getState().fetchPins(),
+    useMapStore.getState().fetchNewsPins(),
+    useEventStore.getState().fetchEvents(),
+    useEventStore.getState().fetchThreat(),
+    useBookmarkStore.getState().fetchBookmarks(),
+    useSettingsStore.getState().hydrate()
+  ]);
+  return caughtUp;
+}
 
 export function useSocket(): void {
   useEffect(() => {
-    const setConnected = (connected: boolean) => {
-      useConnectionStore.getState().setConnected(connected);
+    const connection = useConnectionStore.getState;
+    const soundOn = () => useSettingsStore.getState().threatSound;
+
+    const onConnect = () => {
+      const returning = connection().everConnected;
+      connection().setConnected(true);
+      if (!returning) return;
+      void resync().then((count) => {
+        showToast(count > 0 ? `Bağlantı geri geldi, ${count} yeni haber yakalandı.` : 'Bağlantı geri geldi, kaçan haber yok.', 'success');
+      });
     };
 
-    const onInit = (payload: { threat_level: 1 | 2 | 3 | 4 | 5 }) => {
+    const onDisconnect = () => connection().setConnected(false);
+
+    const onConnectError = (err: Error) => {
+      connection().setConnected(false);
+      // The server's handshake middleware rejects a missing or wrong key with
+      // this message; any other failure is the server being unreachable.
+      connection().setProblem(/unauthori[sz]ed/i.test(err.message) ? 'unauthorized' : 'offline');
+    };
+
+    const onInit = (payload: { threat_level: ThreatLevel }) => {
       useEventStore.getState().setThreatLevel(payload.threat_level);
-      void useEventStore.getState().fetchStats();
       void useEventStore.getState().fetchThreat();
     };
 
     const onArticleNew = (article: Article) => {
       useFeedStore.getState().prependArticle(article);
-
-      const candidate = article as Article & {
-        lat?: unknown;
-        lng?: unknown;
-      };
-      if (typeof candidate.lat === 'number' && typeof candidate.lng === 'number') {
-        useMapStore.getState().addNewsPin({
-          id: article.id,
-          title: article.title,
-          source: article.source,
-          pubDate: article.pubDate,
-          category: article.category,
-          link: article.link,
-          aiSummary: article.aiSummary,
-          reliabilityScore: article.reliabilityScore,
-          confidenceLabel: article.confidenceLabel,
-          reliabilitySignals: article.reliabilitySignals,
-          insufficientData: article.insufficientData,
-          lat: candidate.lat,
-          lng: candidate.lng
-        });
-      }
+      useMapStore.getState().addNewsPin(article);
     };
 
-    const onArticleSummarized = (data: { id: number; aiSummary: string }) => {
-      useFeedStore.getState().updateArticleSummary(data.id, data.aiSummary);
-      void useMapStore.getState().fetchNewsPins();
+    const onArticleSummarized = ({ id, aiSummary }: { id: number; aiSummary: string }) => {
+      useFeedStore.getState().updateArticleSummary(id, aiSummary);
+      useMapStore.getState().applySummary(id, aiSummary);
+      useBookmarkStore.getState().applySummary(id, aiSummary);
     };
 
     const onEventNew = (event: WarEvent) => {
       useEventStore.getState().addEvent(event);
-      const threatSound = useSettingsStore.getState().threatSound;
-      if (threatSound) {
-        const sev = Number(event.severity);
-        if (sev >= 5) playTacticalPulse("critical");
-        else if (sev >= 4) playTacticalPulse("alert");
-        else if (sev >= 3) playTacticalPulse("ping");
-      }
+      if (!soundOn()) return;
+      const severity = Number(event.severity);
+      if (severity > CRITICAL_SEVERITY) playTacticalPulse('critical');
+      else if (severity === CRITICAL_SEVERITY) playTacticalPulse('alert');
+      else if (severity >= 3) playTacticalPulse('ping');
     };
 
-    const onPinCreated = async (pin: Partial<Pin>) => {
-      if (typeof pin.id === 'number' && typeof pin.lat === 'number' && typeof pin.lng === 'number') {
-        const existing = useMapStore.getState().pins.find((current) => current.id === pin.id);
-        if (!existing) {
-          void apiFetch('/api/pins')
-            .then((response) => response.json())
-            .then((pinsPayload: Pin[]) => useMapStore.getState().setPins(pinsPayload))
-            .catch(() => undefined);
-        }
-      }
-    };
+    const onEventDeleted = ({ id }: { id: number }) => useEventStore.getState().removeEvent(id);
 
-    const onPinDeleted = (data: { id: number }) => {
-      useMapStore.getState().deletePinLocal(data.id);
-    };
+    const onPinCreated = (pin: Pin) => useMapStore.getState().addPin(pin);
+    const onPinUpdated = (pin: Pin) => useMapStore.getState().updatePinLocal(pin);
+    const onPinDeleted = ({ id }: { id: number }) => useMapStore.getState().deletePinLocal(id);
+    const onPinsCleared = () => useMapStore.getState().setPins([]);
 
-    const onPinUpdated = (data: { id: number; title: string; description: string; category: Pin['category'] }) => {
-      const store = useMapStore.getState();
-      const current = store.pins.find((pin) => pin.id === data.id);
-      if (!current) return;
-      store.updatePinLocal({
-        ...current,
-        title: data.title,
-        description: data.description,
-        category: data.category
-      });
-    };
+    const onStatsUpdate = () => void useEventStore.getState().fetchThreat();
 
-    const onStatsUpdate = () => {
-      void useEventStore.getState().fetchStats();
+    const onThreatUpdate = ({ level, previous }: { level: ThreatLevel; previous?: ThreatLevel }) => {
+      const before = previous ?? useEventStore.getState().threatLevel;
+      useEventStore.getState().setThreatLevel(level);
       void useEventStore.getState().fetchThreat();
+      if (soundOn() && level > before) playTacticalPulse(level >= 4 ? 'critical' : 'alert');
     };
 
-    const onThreatUpdate = (data: { level: 1 | 2 | 3 | 4 | 5 }) => {
-      const prevLevel = useEventStore.getState().threatLevel;
-      useEventStore.getState().setThreatLevel(data.level);
-      const threatSound = useSettingsStore.getState().threatSound;
-      if (threatSound && data.level > prevLevel && data.level >= 4) {
-        playTacticalPulse("critical");
-      }
+    const onFeedRefreshed = (payload: { at?: string }) => {
+      if (payload?.at) useFeedStore.setState({ lastScanAt: payload.at, scanKnown: true });
+      // Merges; the list used to be replaced and scrolled back to the top.
+      void useFeedStore.getState().syncLatest();
+      void useEventStore.getState().fetchClusters();
     };
 
-    const onFeedRefreshed = () => {
-      void useFeedStore.getState().fetchArticles();
-    };
-
-    // The backend has always emitted this; nothing listened, so a settings
-    // change in one browser never reached another.
-    const onSettingsUpdated = (payload: { key: string; value: unknown } | Record<string, unknown>) => {
-      const settings =
-        payload && typeof payload === 'object' && 'key' in payload && typeof payload.key === 'string'
-          ? { [payload.key]: (payload as { value: unknown }).value }
-          : (payload as Record<string, unknown>);
-      useSettingsStore.getState().applyServerSettings(settings);
-    };
-
-    const onConnectError = (err: Error) => {
-      setConnected(false);
-      // The server's handshake middleware rejects a missing or wrong key with
-      // this message; any other failure is the server being unreachable.
-      const unauthorized = /unauthori[sz]ed/i.test(err.message);
-      useConnectionStore.getState().setProblem(unauthorized ? 'unauthorized' : 'offline');
-      console.warn('[SOCKET] Bağlantı hatası:', err.message);
-    };
+    const onSettingsUpdated = (settings: Record<string, unknown>) => useSettingsStore.getState().applyServerSettings(settings);
 
     // Socket.IO does not retry a connection the server's middleware refused,
-    // so a key typed into Settings never took effect until a page reload.
+    // so a new key needs its own handshake.
     let lastKey = useAuthStore.getState().apiKey;
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
-    const unsubscribeAuth = useAuthStore.subscribe((state) => {
-      if (state.apiKey === lastKey) return;
-      lastKey = state.apiKey;
-      clearTimeout(retryTimer);
-      // Typed key: wait for the operator to stop typing before the handshake.
-      retryTimer = setTimeout(() => {
-        if (socket.connected) socket.disconnect();
-        socket.connect();
-      }, 600);
+    const unsubscribeAuth = useAuthStore.subscribe(({ apiKey }) => {
+      if (apiKey === lastKey) return;
+      lastKey = apiKey;
+      socket.disconnect();
+      socket.connect();
     });
 
-    socket.on('connect', () => setConnected(true));
-    socket.on('disconnect', () => setConnected(false));
-    socket.on('connect_error', onConnectError);
-    socket.on('init', onInit);
-    socket.on('article:new', onArticleNew);
-    socket.on('article:summarized', onArticleSummarized);
-    socket.on('event:new', onEventNew);
-    socket.on('pin:created', onPinCreated);
-    socket.on('pin:deleted', onPinDeleted);
-    socket.on('pin:updated', onPinUpdated);
-    socket.on('stats:update', onStatsUpdate);
-    socket.on('threat:update', onThreatUpdate);
-    socket.on('feed:refreshed', onFeedRefreshed);
-    socket.on('settings:updated', onSettingsUpdated);
+    const handlers = {
+      connect: onConnect,
+      disconnect: onDisconnect,
+      connect_error: onConnectError,
+      init: onInit,
+      'article:new': onArticleNew,
+      'article:summarized': onArticleSummarized,
+      'event:new': onEventNew,
+      'event:deleted': onEventDeleted,
+      'pin:created': onPinCreated,
+      'pin:updated': onPinUpdated,
+      'pin:deleted': onPinDeleted,
+      'pins:cleared': onPinsCleared,
+      'stats:update': onStatsUpdate,
+      'threat:update': onThreatUpdate,
+      'feed:refreshed': onFeedRefreshed,
+      'settings:updated': onSettingsUpdated
+    };
+    const entries = Object.entries(handlers) as Array<[string, Parameters<typeof socket.on>[1]]>;
+    for (const [name, handler] of entries) socket.on(name, handler);
 
     if (!socket.connected) socket.connect();
 
     return () => {
       unsubscribeAuth();
-      clearTimeout(retryTimer);
-      socket.off('connect');
-      socket.off('disconnect');
-      socket.off('connect_error', onConnectError);
-      socket.off('init', onInit);
-      socket.off('article:new', onArticleNew);
-      socket.off('article:summarized', onArticleSummarized);
-      socket.off('event:new', onEventNew);
-      socket.off('pin:created', onPinCreated);
-      socket.off('pin:deleted', onPinDeleted);
-      socket.off('pin:updated', onPinUpdated);
-      socket.off('stats:update', onStatsUpdate);
-      socket.off('threat:update', onThreatUpdate);
-      socket.off('feed:refreshed', onFeedRefreshed);
-      socket.off('settings:updated', onSettingsUpdated);
-      setConnected(false);
+      for (const [name, handler] of entries) socket.off(name, handler);
     };
   }, []);
 }

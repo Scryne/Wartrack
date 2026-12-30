@@ -1,90 +1,66 @@
-import { useMemo } from 'react';
-import { Circle, Pencil, RectangleHorizontal, Slash, Trash2, X } from 'lucide-react';
-import { useDrawStore, type DrawTool } from '../stores/useDrawStore';
-import { tokenColor } from '../lib/tokens';
+import { Circle, Eraser, Pencil, Slash, Square, Trash2, Undo2, X } from 'lucide-react';
+import { showToast } from '../lib/toast';
+import { useDrawStore, type DrawColor, type DrawTool } from '../stores/useDrawStore';
 
-const TOOLS: Array<{ id: Exclude<DrawTool, 'none'>; Icon: typeof Pencil; label: string }> = [
-  { id: 'pen', Icon: Pencil, label: 'Serbest çizim' },
-  { id: 'line', Icon: Slash, label: 'Düz çizgi' },
-  { id: 'circle', Icon: Circle, label: 'Daire alan' },
-  { id: 'rectangle', Icon: RectangleHorizontal, label: 'Dikdörtgen alan' }
+const TOOLS: Array<{ key: DrawTool; label: string; hint: string; Icon: typeof Circle }> = [
+  { key: 'pen', label: 'Serbest çizgi', hint: 'Basılı tutup çizin', Icon: Pencil },
+  { key: 'line', label: 'Düz çizgi', hint: 'Sürükleyin ya da iki uca basın', Icon: Slash },
+  { key: 'circle', label: 'Daire', hint: 'Merkezden dışa sürükleyin', Icon: Circle },
+  { key: 'rectangle', label: 'Dikdörtgen', hint: 'Köşeden köşeye sürükleyin', Icon: Square },
+  { key: 'erase', label: 'Silgi', hint: 'Silinecek çizime basın', Icon: Eraser }
 ];
 
-const SWATCHES = [
-  { token: '--color-chart-1', name: 'Kırmızı' },
-  { token: '--color-chart-2', name: 'Kehribar' },
-  { token: '--color-chart-4', name: 'Mavi' },
-  { token: '--color-chart-5', name: 'Yeşil' }
-] as const;
+const COLORS: Array<{ key: DrawColor; label: string }> = [
+  { key: 'red', label: 'Kırmızı' },
+  { key: 'blue', label: 'Mavi' },
+  { key: 'green', label: 'Yeşil' },
+  { key: 'ink', label: 'Mürekkep' }
+];
 
 function DrawToolbar() {
-  const active = useDrawStore((s) => s.active);
-  const tool = useDrawStore((s) => s.tool);
-  const color = useDrawStore((s) => s.color);
-  const setTool = useDrawStore((s) => s.setTool);
-  const setColor = useDrawStore((s) => s.setColor);
-  // Resolved once per mount: Leaflet needs concrete colours for SVG strokes.
-  const swatches = useMemo(() => SWATCHES.map((s) => ({ ...s, value: tokenColor(s.token) })), []);
-
+  const { active, tool, color, shapes, setTool, setColor, undoLast, clearAll, restore, toggle } = useDrawStore();
   if (!active) return null;
 
+  const clear = () => {
+    const cleared = clearAll();
+    showToast(`${cleared.length} çizim silindi.`, 'info', { label: 'Geri al', run: () => restore(cleared) });
+  };
+
   return (
-    <div className="wt-map-control wt-draw" role="toolbar" aria-label="Çizim" aria-orientation="vertical">
-      <div className="wt-draw-head">
-        <span className="wt-eyebrow">Çizim</span>
-        <button
-          type="button"
-          className="wt-map-tool wt-draw-close"
-          aria-label="Çizim araçlarını kapat"
-          onClick={() => useDrawStore.getState().toggle()}
-        >
-          <X size={14} strokeWidth={1.75} />
-        </button>
-      </div>
-
-      {TOOLS.map(({ id, Icon, label }) => (
-        <button
-          key={id}
-          type="button"
-          className="wt-map-tool"
-          aria-pressed={tool === id}
-          aria-label={label}
-          title={label}
-          onClick={() => setTool(id)}
-        >
-          <Icon size={16} strokeWidth={1.75} />
-        </button>
-      ))}
-
-      <span className="wt-map-tools-divider" aria-hidden="true" />
-
-      <div className="wt-draw-swatches" role="radiogroup" aria-label="Çizgi rengi">
-        {swatches.map((swatch) => (
+    <div className="draw" role="toolbar" aria-label="Çizim">
+      <div className="draw-row">
+        {TOOLS.map(({ key, label, Icon }) => (
+          <button key={key} type="button" className="icon-btn" aria-pressed={tool === key} aria-label={label} title={label} onClick={() => setTool(key)}>
+            <Icon size={16} strokeWidth={1.75} />
+          </button>
+        ))}
+        <span className="draw-sep" />
+        {COLORS.map(({ key, label }) => (
           <button
-            key={swatch.token}
+            key={key}
             type="button"
-            role="radio"
-            aria-checked={color.toLowerCase() === swatch.value.toLowerCase()}
-            aria-label={swatch.name}
-            title={swatch.name}
-            className="wt-draw-swatch"
-            style={{ background: `var(${swatch.token})` }}
-            onClick={() => setColor(swatch.value)}
+            className="draw-color"
+            data-color={key}
+            aria-pressed={color === key && tool !== 'erase'}
+            aria-label={`${label} renk`}
+            title={label}
+            onClick={() => setColor(key)}
           />
         ))}
+        <span className="draw-sep" />
+        <button type="button" className="icon-btn" disabled={shapes.length === 0} aria-label="Son çizimi geri al" title="Son çizimi geri al" onClick={undoLast}>
+          <Undo2 size={16} strokeWidth={1.75} />
+        </button>
+        <button type="button" className="icon-btn" disabled={shapes.length === 0} aria-label="Tüm çizimleri sil" title="Tüm çizimleri sil" onClick={clear}>
+          <Trash2 size={16} strokeWidth={1.75} />
+        </button>
+        <button type="button" className="icon-btn" aria-label="Çizimi bitir" title="Çizimi bitir" onClick={toggle}>
+          <X size={16} strokeWidth={1.75} />
+        </button>
       </div>
-
-      <span className="wt-map-tools-divider" aria-hidden="true" />
-
-      <button
-        type="button"
-        className="wt-map-tool wt-draw-clear"
-        aria-label="Tüm çizimleri sil"
-        title="Tüm çizimleri sil"
-        onClick={() => useDrawStore.getState().clearAll()}
-      >
-        <Trash2 size={16} strokeWidth={1.75} />
-      </button>
+      <p className="draw-hint">
+        {TOOLS.find((t) => t.key === tool)?.hint}. {shapes.length > 0 ? `${shapes.length} çizim bu tarayıcıda saklı.` : 'Çizimler bu tarayıcıda saklanır.'}
+      </p>
     </div>
   );
 }

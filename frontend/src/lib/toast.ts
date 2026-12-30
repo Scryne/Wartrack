@@ -1,62 +1,45 @@
-/**
- * Inline confirmation for destructive actions. Styled by .wt-confirm in
- * index.css (tokens), not inline literals.
- */
-export function showConfirmToast(message: string, confirmLabel = 'Sil'): Promise<boolean> {
-  return new Promise((resolve) => {
-    const backdrop = document.createElement('div');
-    backdrop.className = 'wt-confirm-backdrop';
+import { create } from 'zustand';
 
-    const el = document.createElement('div');
-    el.className = 'wt-confirm';
-    el.setAttribute('role', 'alertdialog');
-    el.setAttribute('aria-modal', 'true');
+export type ToastType = 'success' | 'error' | 'info';
 
-    // textContent, not innerHTML: the message is interpolated verbatim and
-    // must never be able to inject markup.
-    const label = document.createElement('span');
-    label.id = `wt-confirm-${Date.now()}`;
-    label.textContent = message;
-    el.setAttribute('aria-labelledby', label.id);
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
 
-    const confirmButton = document.createElement('button');
-    confirmButton.type = 'button';
-    confirmButton.className = 'btn-primary wt-btn-sm wt-confirm-danger';
-    confirmButton.textContent = confirmLabel;
+export interface Toast {
+  id: number;
+  message: string;
+  type: ToastType;
+  action?: ToastAction;
+  /** Repeats of the same message fold into one toast. */
+  count: number;
+}
 
-    const cancelButton = document.createElement('button');
-    cancelButton.type = 'button';
-    cancelButton.className = 'btn-secondary wt-btn-sm';
-    cancelButton.textContent = 'Vazgeç';
+interface ToastState {
+  toasts: Toast[];
+  dismiss: (id: number) => void;
+}
 
-    el.append(label, confirmButton, cancelButton);
+const MAX_TOASTS = 4;
+let nextId = 0;
 
-    // Settle exactly once, and always tear down. Previously the promise could
-    // only resolve via the two buttons, so dismissing any other way leaked
-    // both the node and a permanently pending promise.
-    let settled = false;
-    const settle = (value: boolean) => {
-      if (settled) return;
-      settled = true;
-      document.removeEventListener('keydown', onKeyDown, true);
-      backdrop.remove();
-      el.remove();
-      resolve(value);
-    };
+export const useToastStore = create<ToastState>((set) => ({
+  toasts: [],
+  dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }))
+}));
 
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        settle(false);
-      }
-    }
+/** Long enough to read a two-line message; errors and undo offers stay longer. */
+export function toastDuration(toast: Pick<Toast, 'type' | 'action'>): number {
+  return toast.type === 'error' || toast.action ? 8_000 : 4_000;
+}
 
-    confirmButton.addEventListener('click', () => settle(true));
-    cancelButton.addEventListener('click', () => settle(false));
-    backdrop.addEventListener('mousedown', () => settle(false));
-    document.addEventListener('keydown', onKeyDown, true);
-
-    document.body.append(backdrop, el);
-    cancelButton.focus();
+export function showToast(message: string, type: ToastType = 'info', action?: ToastAction): number {
+  const id = ++nextId;
+  useToastStore.setState((state) => {
+    const same = state.toasts.find((t) => t.message === message && t.type === type && !t.action && !action);
+    const rest = state.toasts.filter((t) => t !== same);
+    return { toasts: [...rest, { id, message, type, action, count: (same?.count ?? 0) + 1 }].slice(-MAX_TOASTS) };
   });
+  return id;
 }

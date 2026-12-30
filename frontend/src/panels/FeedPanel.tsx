@@ -1,224 +1,214 @@
-import { useEffect, useMemo, useState } from 'react';
-import { RefreshCw, Search, Sparkles, Star } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUp, RefreshCw, Search, X } from 'lucide-react';
 import FeedCard from '../components/FeedCard';
+import { useNow } from '../hooks/useNow';
 import { useBookmarkStore } from '../stores/useBookmarkStore';
-import { useFeedStore } from '../stores/useFeedStore';
+import { passesFilters, useFeedStore, type FeedTab } from '../stores/useFeedStore';
 import { useWatchlistStore } from '../stores/useWatchlistStore';
 
-const TABS = [
+const TABS: Array<{ id: FeedTab; label: string }> = [
   { id: 'all', label: 'Tümü' },
   { id: 'haber', label: 'Haber' },
   { id: 'bölge', label: 'Bölge' },
   { id: 'savunma', label: 'Savunma' },
   { id: 'analiz', label: 'Analiz' },
-  { id: 'bookmarks', label: 'Kaydedilenler' }
-] as const;
-type TabKey = (typeof TABS)[number]['id'];
+  { id: 'bookmarks', label: 'Kayıtlı' }
+];
 
-interface FeedPanelProps {
-  onOpenBrief: () => void;
+const SEARCH_DELAY_MS = 350;
+
+interface Empty {
+  title: string;
+  body: string;
+  action?: { label: string; run: () => void };
 }
 
-function FeedPanel({ onOpenBrief }: FeedPanelProps) {
+function FeedPanel() {
+  const now = useNow();
   const {
-    articles,
-    loading,
-    error,
-    activeTab,
-    searchQuery,
-    total,
-    lastUpdated,
-    refreshing,
-    hasMore,
-    theatreOnly,
-    fetchArticles,
-    setTab,
-    setSearch,
-    setTheatreOnly,
-    refresh,
-    loadMore
+    articles, incoming, loading, error, activeTab, searchQuery, selectedSource, total, refreshing, hasMore, theatreOnly,
+    fetchArticles, setTab, setSearch, setSource, setTheatreOnly, setAtTop, showIncoming, refresh, loadMore, filteredArticles
   } = useFeedStore();
-  const bookmarkArticles = useBookmarkStore((s) => s.articles);
-  const matches = useWatchlistStore((s) => s.matches);
-
-  const [localQuery, setLocalQuery] = useState(searchQuery);
-  const isBookmarksTab = activeTab === 'bookmarks';
-  const orderedArticles = useMemo(() => {
-    const watched = articles.filter((a) => matches(a.title).length > 0);
-    const unwatched = articles.filter((a) => matches(a.title).length === 0);
-    return [...watched, ...unwatched];
-  }, [articles, matches]);
-  const displayArticles = isBookmarksTab ? bookmarkArticles : orderedArticles;
-  const articleCount = isBookmarksTab ? bookmarkArticles.length : total;
+  const saved = useBookmarkStore();
+  const keywords = useWatchlistStore((s) => s.keywords);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [query, setQuery] = useState(searchQuery);
+  const showingSaved = activeTab === 'bookmarks';
 
   useEffect(() => {
-    void fetchArticles();
-  }, [fetchArticles]);
+    const timer = setTimeout(() => setSearch(query.trim()), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [query, setSearch]);
 
+  // The palette can set the search too.
+  useEffect(() => setQuery((q) => (q.trim() === searchQuery ? q : searchQuery)), [searchQuery]);
+
+  // A new tab or query starts at its first row.
   useEffect(() => {
-    const t = setTimeout(() => {
-      if (localQuery !== searchQuery) setSearch(localQuery);
-    }, 350);
-    return () => clearTimeout(t);
-  }, [localQuery, searchQuery, setSearch]);
+    listRef.current?.scrollTo({ top: 0 });
+    setAtTop(true);
+  }, [activeTab, searchQuery, theatreOnly, selectedSource, setAtTop]);
 
-  const updatedText = lastUpdated
-    ? lastUpdated.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', hour12: false })
-    : null;
+  const list = useMemo(() => {
+    if (showingSaved) return saved.articles.filter((a) => passesFilters(a, { activeTab, searchQuery, selectedSource: null, theatreOnly: false }));
+    return filteredArticles();
+    // `articles` and `keywords` are read inside filteredArticles.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showingSaved, saved.articles, activeTab, searchQuery, articles, keywords, filteredArticles]);
 
-  const clearSearch = () => {
-    setLocalQuery('');
-    setSearch('');
-  };
+  const failed = showingSaved ? saved.failed : error !== null;
+  const waiting = showingSaved ? !saved.loaded && !saved.failed : loading;
+  const retry = showingSaved ? saved.fetchBookmarks : fetchArticles;
 
-  let emptyState: { title: string; body: string; action?: { label: string; run: () => void } } | null = null;
-  if (!loading && !error && displayArticles.length === 0) {
-    if (isBookmarksTab) {
-      emptyState = {
-        title: 'Kaydedilmiş haber yok',
-        body: 'Bir haberin üzerine gelip yıldıza basarak buraya ekleyin.'
+  let empty: Empty | null = null;
+  if (!waiting && !failed && list.length === 0) {
+    if (searchQuery) {
+      empty = {
+        title: `“${searchQuery}” geçen haber yok`,
+        body: showingSaved ? 'Arama yalnız kaydettiğiniz haberlerde yapıldı.' : theatreOnly ? 'Arama yalnız bölge haberlerinde yapıldı.' : 'Başka bir sözcük deneyin.',
+        action: theatreOnly && !showingSaved ? { label: 'Tüm haberlerde ara', run: () => setTheatreOnly(false) } : { label: 'Aramayı temizle', run: () => setQuery('') }
       };
-    } else if (searchQuery) {
-      emptyState = {
-        title: `"${searchQuery}" ile eşleşen haber yok`,
-        body: theatreOnly ? 'Arama yalnız bölgeye ait haberlerde yapıldı.' : 'Başka bir sözcükle deneyin.',
-        action: { label: 'Aramayı temizle', run: clearSearch }
-      };
-    } else if (theatreOnly) {
-      emptyState = {
-        title: 'Bu sekmede bölgeye ait haber yok',
-        body: 'Kaynaklar taranıyor; bölge dışı haberler de dahil edilebilir.',
-        action: { label: 'Tüm haberleri göster', run: () => setTheatreOnly(false) }
+    } else if (showingSaved) {
+      empty = { title: 'Kayıtlı haber yok', body: 'Bir haberin altındaki yer imine basın, burada saklanır ve arşivden silinmez.' };
+    } else if (theatreOnly || selectedSource) {
+      empty = {
+        title: 'Bu süzgeçle haber yok',
+        body: selectedSource ? `${selectedSource} kaynağından eşleşen haber bulunmadı.` : 'Son 7 günde bu türde bölge haberi düşmedi.',
+        action: {
+          label: 'Süzgeçleri kaldır',
+          run: () => {
+            setSource(null);
+            setTheatreOnly(false);
+          }
+        }
       };
     } else {
-      emptyState = {
-        title: 'Henüz haber yok',
-        body: 'Kaynaklar her 5 dakikada taranır. İlk tarama birkaç dakika sürebilir.',
-        action: { label: 'Şimdi tara', run: () => void refresh() }
-      };
+      empty = { title: 'Henüz haber yok', body: 'Kaynaklar okununca haberler buraya düşer. İlk tarama yarım dakika sürer.', action: { label: 'Şimdi tara', run: () => void refresh() } };
     }
   }
 
   return (
-    <section className="panel" aria-labelledby="wt-feed-title">
-      <div className="panel-header">
-        <div className="wt-panel-heading">
-          <h2 id="wt-feed-title" className="panel-title">
-            Haberler
-          </h2>
-          <span className="wt-count" aria-label={`${articleCount} haber`}>
-            {articleCount}
-          </span>
-        </div>
-        <div className="wt-panel-heading">
-          <button type="button" className="btn-secondary wt-btn-sm" onClick={onOpenBrief}>
-            <Sparkles size={14} strokeWidth={1.75} aria-hidden="true" />
-            Durum özeti
-          </button>
-          <button
-            type="button"
-            className="btn-ghost wt-icon-button"
-            onClick={() => void refresh()}
-            disabled={refreshing}
-            aria-label="Kaynakları şimdi tara"
-            title={updatedText ? `Son güncelleme ${updatedText} · şimdi tara` : 'Şimdi tara'}
-          >
-            <RefreshCw size={15} strokeWidth={1.75} className={refreshing ? 'wt-spin' : undefined} />
-          </button>
-        </div>
-      </div>
-
-      <div className="wt-tabs" role="tablist" aria-label="Haber kategorisi">
-        {TABS.map((tab) => {
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              className="wt-tab"
-              onClick={() => setTab(tab.id as TabKey)}
-            >
-              {tab.id === 'bookmarks' ? <Star size={12} strokeWidth={1.75} aria-hidden="true" /> : null}
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="wt-feed-tools">
-        <label className="wt-search">
-          <Search size={14} strokeWidth={1.75} aria-hidden="true" />
+    <div className="desk-pane">
+      <div className="pane-tools">
+        <label className="search">
+          <Search size={15} strokeWidth={1.75} aria-hidden="true" />
           <span className="sr-only">Haberlerde ara</span>
-          <input
-            type="search"
-            value={localQuery}
-            onChange={(e) => setLocalQuery(e.target.value)}
-            placeholder="Başlık veya kaynakta ara"
-          />
+          <input type="search" name="feed-search" autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Başlık, özet ya da kaynak ara" />
         </label>
-        {!isBookmarksTab ? (
-          <button
-            type="button"
-            className="wt-toggle"
-            aria-pressed={theatreOnly}
-            onClick={() => setTheatreOnly(!theatreOnly)}
-            title={
-              theatreOnly
-                ? 'Yalnız bölgedeki bir konuma bağlanan haberler gösteriliyor'
-                : 'Tüm kaynakların bütün haberleri gösteriliyor'
-            }
-          >
-            {theatreOnly ? 'Yalnız bölge' : 'Tüm haberler'}
+        <button
+          type="button"
+          className="icon-btn"
+          disabled={refreshing}
+          aria-label={refreshing ? 'Kaynaklar taranıyor' : 'Kaynakları şimdi tara'}
+          title="Kaynakları şimdi tara"
+          onClick={() => void refresh()}
+        >
+          <RefreshCw size={16} strokeWidth={1.75} className={refreshing ? 'spin' : undefined} />
+        </button>
+      </div>
+
+      <div className="filters" role="group" aria-label="Haber türü">
+        {TABS.map(({ id, label }) => (
+          <button key={id} type="button" className="filter" aria-pressed={activeTab === id} onClick={() => setTab(id)}>
+            {label}
+            {id === 'bookmarks' && saved.ids.size > 0 ? <span className="filter-n">{saved.ids.size}</span> : null}
           </button>
+        ))}
+      </div>
+
+      <div className="pane-tools pane-sub">
+        <p className="pane-count" role="status">
+          {showingSaved ? `${list.length} kayıtlı haber` : `${total.toLocaleString('tr-TR')} haber`}
+        </p>
+        {selectedSource && !showingSaved ? (
+          <button type="button" className="chip" onClick={() => setSource(null)}>
+            {selectedSource}
+            <X size={13} strokeWidth={2.25} aria-hidden="true" />
+            <span className="sr-only">süzgecini kaldır</span>
+          </button>
+        ) : null}
+        {!showingSaved ? (
+          <label className="check">
+            <input type="checkbox" role="switch" className="switch" checked={theatreOnly} onChange={(e) => setTheatreOnly(e.target.checked)} />
+            Yalnız bölge
+          </label>
         ) : null}
       </div>
 
       <div
-        className="wt-feed-list"
-        aria-busy={loading}
+        ref={listRef}
+        className="pane-list"
+        role="feed"
+        aria-label="Haberler"
+        aria-busy={waiting}
         onScroll={(e) => {
-          if (isBookmarksTab) return;
           const el = e.currentTarget;
-          const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-          if (nearBottom && hasMore && !loading) {
-            void loadMore();
-          }
+          setAtTop(el.scrollTop < 24);
+          if (!showingSaved && !error && hasMore && !loading && el.scrollHeight - el.scrollTop - el.clientHeight < 600) void loadMore();
         }}
       >
-        {loading && !isBookmarksTab && displayArticles.length === 0
-          ? [1, 2, 3, 4].map((key) => <div key={key} className="wt-feed-skeleton wt-skeleton" />)
-          : null}
+        {incoming.length > 0 && !showingSaved ? (
+          <button
+            type="button"
+            className="incoming"
+            onClick={() => {
+              showIncoming();
+              listRef.current?.scrollTo({ top: 0 });
+            }}
+          >
+            <ArrowUp size={14} strokeWidth={2.25} aria-hidden="true" />
+            {incoming.length} yeni haber
+          </button>
+        ) : null}
 
-        {error && displayArticles.length === 0 ? (
-          <div className="wt-empty" role="alert">
-            <p className="wt-empty-title">Haberler yüklenemedi</p>
-            <p className="wt-empty-body">Sunucuya ulaşılamadı. Bağlantıyı kontrol edip tekrar deneyin.</p>
-            <button type="button" className="btn-secondary wt-btn-sm" onClick={() => void fetchArticles()}>
+        {failed && list.length === 0 ? (
+          <div className="empty" role="alert">
+            <p className="empty-title">Haberler alınamadı</p>
+            <p className="empty-body">{error ?? 'Sunucuya ulaşılamadı. Çalıştığını kontrol edip tekrar deneyin.'}</p>
+            <button type="button" className="btn btn-sm" onClick={() => void retry()}>
               Tekrar dene
             </button>
-            <p className="wt-empty-code">{error}</p>
           </div>
         ) : null}
 
-        {emptyState ? (
-          <div className="wt-empty">
-            <p className="wt-empty-title">{emptyState.title}</p>
-            <p className="wt-empty-body">{emptyState.body}</p>
-            {emptyState.action ? (
-              <button type="button" className="btn-secondary wt-btn-sm" onClick={emptyState.action.run}>
-                {emptyState.action.label}
+        {waiting && list.length === 0 ? [0, 1, 2, 3, 4].map((n) => <div key={n} className="skeleton skeleton-card" aria-hidden="true" />) : null}
+
+        {empty ? (
+          <div className="empty">
+            <p className="empty-title">{empty.title}</p>
+            <p className="empty-body">{empty.body}</p>
+            {empty.action ? (
+              <button type="button" className="btn btn-sm" onClick={empty.action.run}>
+                {empty.action.label}
               </button>
             ) : null}
           </div>
-        ) : (
-          displayArticles.map((article) => (
-            <FeedCard key={article.guid} article={article} query={searchQuery} forceBookmarkBorder={isBookmarksTab} />
-          ))
-        )}
+        ) : null}
+
+        {list.map((article) => (
+          <FeedCard key={article.id} article={article} query={searchQuery} now={now} />
+        ))}
+
+        {list.length > 0 && !showingSaved ? (
+          <p className="pane-end">
+            {error ? (
+              <>
+                Devamı alınamadı.{' '}
+                <button type="button" className="link" onClick={() => void loadMore()}>
+                  Tekrar dene
+                </button>
+              </>
+            ) : loading ? (
+              'Yükleniyor…'
+            ) : hasMore ? (
+              ''
+            ) : (
+              'Listenin sonu. Haberler 7 gün saklanır.'
+            )}
+          </p>
+        ) : null}
       </div>
-    </section>
+    </div>
   );
 }
 

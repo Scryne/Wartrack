@@ -13,8 +13,8 @@
     "typecheck": "tsc -p tsconfig.eslint.json --noEmit"
   },
   "dependencies": {
-    "clsx": "^2.1.1",
-    "date-fns": "^4.4.0",
+    "@fontsource-variable/archivo": "^6.0.1",
+    "@fontsource-variable/source-serif-4": "^6.0.2",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.48.0",
     "react": "^18.3.1",

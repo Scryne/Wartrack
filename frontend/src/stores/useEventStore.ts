@@ -1,21 +1,16 @@
-import { create } from "zustand";
-import type { Event } from "../types";
-import { apiFetch } from "../lib/api";
+import { create } from 'zustand';
+import type { Event } from '../types';
+import { apiFetch } from '../lib/api';
+import { expectOk } from '../lib/failure';
+import { EVENT_SEVERITY, type ThreatLevel } from '../lib/threat';
 
-export interface DashboardStats {
-  articles: number;
-  events: number;
-  pins: number;
-  summaries: number;
-}
-
-export type ThreatLevel = 1 | 2 | 3 | 4 | 5;
+export type { ThreatLevel } from '../lib/threat';
 
 /** Mirrors backend ExplainableThreatAnalysis (services/threat.service.ts). */
 export interface ThreatAnalysis {
   threatLevel: ThreatLevel;
   threatLabel: string;
-  confidence: "HIGH" | "MEDIUM" | "LOW";
+  confidence: 'HIGH' | 'MEDIUM' | 'LOW';
   drivers: { factor: string; weight: number; description: string }[];
   metrics: {
     criticalEventsLast1h: number;
@@ -26,13 +21,40 @@ export interface ThreatAnalysis {
     activeHotspotsCount: number;
     corroboratedClustersCount: number;
   };
-  temporalTrend: "ESCALATING" | "STABLE" | "DE-ESCALATING";
+  temporalTrend: 'ESCALATING' | 'STABLE' | 'DE-ESCALATING';
   calculatedAt: string;
+}
+
+/** What several independent sources say about one event. */
+export interface Corroboration {
+  sources: string[];
+  independentSourceCount: number;
+  conflictingReports: boolean;
+}
+
+interface Cluster extends Corroboration {
+  eventIds: number[];
+}
+
+export const EVENT_WINDOWS = [24, 48, 168] as const;
+export type EventWindow = (typeof EVENT_WINDOWS)[number];
+
+export interface TimeRange {
+  from: number;
+  to: number;
 }
 
 interface EventStoreState {
   events: Event[];
+  /** The server holds more events in the window than were loaded. */
+  truncated: boolean;
+  windowHours: EventWindow;
+  /** A stretch of the strip the operator marked; narrows the list and the map. */
+  range: TimeRange | null;
+  corroboration: Map<number, Corroboration>;
+  unread: Set<number>;
   unreadCount: number;
+  selectedId: number | null;
   threatLevel: ThreatLevel;
   /**
    * The server's explainable analysis is the only source of the threat level.
@@ -41,74 +63,94 @@ interface EventStoreState {
    * read 5 while the panel under it counted 0 critical events.
    */
   threat: ThreatAnalysis | null;
-  stats: DashboardStats;
   loading: boolean;
+  loaded: boolean;
+  failed: boolean;
 
   fetchEvents: () => Promise<void>;
-  fetchStats: () => Promise<void>;
+  fetchClusters: () => Promise<void>;
   fetchThreat: () => Promise<void>;
+  setWindow: (hours: EventWindow) => void;
+  setRange: (range: TimeRange | null) => void;
+  select: (id: number | null) => void;
   addEvent: (event: Event) => void;
+  removeEvent: (id: number) => void;
   markAllRead: () => void;
   setThreatLevel: (level: ThreatLevel) => void;
-  clearAll: () => void;
 }
 
+const PAGE = 200;
+const MAX_PAGES = 5;
+
 /** Coalesces bursts of live events into one re-analysis. */
-const THREAT_REFRESH_DEBOUNCE_MS = 1_500;
-let threatRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+const REFRESH_DEBOUNCE_MS = 1_500;
+let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+let eventsRequest = 0;
+
+const byTime = (a: Event, b: Event) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id;
 
 export const useEventStore = create<EventStoreState>((set, get) => ({
   events: [],
+  truncated: false,
+  windowHours: 48,
+  range: null,
+  corroboration: new Map(),
+  unread: new Set<number>(),
   unreadCount: 0,
+  selectedId: null,
   threatLevel: 1,
   threat: null,
-  stats: { articles: 0, events: 0, pins: 0, summaries: 0 },
   loading: false,
+  loaded: false,
+  failed: false,
 
   fetchEvents: async () => {
+    const request = ++eventsRequest;
     set({ loading: true });
     try {
-      const res = await apiFetch(`/api/events?limit=100&minSeverity=3`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
-      const events = (json.data ?? []) as Event[];
-      set({ events, loading: false });
+      const events: Event[] = [];
+      let total = 0;
+      for (let page = 0; page < MAX_PAGES; page++) {
+        const params = new URLSearchParams({
+          hours: String(get().windowHours),
+          minSeverity: String(EVENT_SEVERITY),
+          limit: String(PAGE),
+          offset: String(page * PAGE)
+        });
+        const response = await expectOk(await apiFetch(`/api/events?${params}`));
+        const json = (await response.json()) as { data?: Event[]; total?: number };
+        const rows = json.data ?? [];
+        events.push(...rows);
+        total = json.total ?? events.length;
+        if (rows.length < PAGE || events.length >= total) break;
+      }
+      if (request !== eventsRequest) return;
+      const unique = [...new Map(events.map((e) => [e.id, e])).values()].sort(byTime);
+      set({ events: unique, truncated: total > unique.length, loading: false, loaded: true, failed: false });
+      void get().fetchClusters();
     } catch {
-      set({ loading: false });
+      if (request === eventsRequest) set({ loading: false, failed: true });
     }
   },
 
-  fetchStats: async () => {
+  fetchClusters: async () => {
     try {
-      const res = await apiFetch(`/api/events/stats`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const stats = (await res.json()) as DashboardStats;
-      set({ stats });
+      const response = await expectOk(await apiFetch(`/api/events/clusters?hours=${get().windowHours}`));
+      const json = (await response.json()) as { clusters?: Cluster[] };
+      const corroboration = new Map<number, Corroboration>();
+      for (const cluster of json.clusters ?? []) {
+        for (const id of cluster.eventIds) corroboration.set(id, cluster);
+      }
+      set({ corroboration });
     } catch {
-      // silently fail
+      // Supplementary: rows simply carry no "confirmed by" note until the next pass.
     }
-  },
-
-  addEvent: (event) => {
-    if (Number(event.severity) < 3) {
-      return;
-    }
-    set((state) => ({
-      events: [event, ...state.events],
-      unreadCount: state.unreadCount + 1,
-    }));
-    if (threatRefreshTimer) clearTimeout(threatRefreshTimer);
-    threatRefreshTimer = setTimeout(() => {
-      threatRefreshTimer = null;
-      void get().fetchThreat();
-    }, THREAT_REFRESH_DEBOUNCE_MS);
   },
 
   fetchThreat: async () => {
     try {
-      const res = await apiFetch(`/api/events/threat-analysis`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const threat = (await res.json()) as ThreatAnalysis;
+      const response = await expectOk(await apiFetch('/api/events/threat-analysis'));
+      const threat = (await response.json()) as ThreatAnalysis;
       set({ threat, threatLevel: threat.threatLevel });
     } catch {
       // Keep the last known analysis; the panel shows its timestamp, so a
@@ -116,15 +158,50 @@ export const useEventStore = create<EventStoreState>((set, get) => ({
     }
   },
 
-  markAllRead: () => {
-    set({ unreadCount: 0 });
+  setWindow: (windowHours) => {
+    set({ windowHours, range: null });
+    void get().fetchEvents();
   },
 
-  setThreatLevel: (level) => {
-    set({ threatLevel: level });
+  setRange: (range) => set({ range }),
+
+  select: (selectedId) => {
+    if (selectedId === null || !get().unread.has(selectedId)) {
+      set({ selectedId });
+      return;
+    }
+    const unread = new Set(get().unread);
+    unread.delete(selectedId);
+    set({ selectedId, unread, unreadCount: unread.size });
   },
 
-  clearAll: () => {
-    set({ events: [], unreadCount: 0, threatLevel: 1 });
+  addEvent: (event) => {
+    if (Number(event.severity) < EVENT_SEVERITY) return;
+    if (get().events.some((e) => e.id === event.id)) return;
+    set((state) => {
+      const unread = new Set(state.unread).add(event.id);
+      return { events: [event, ...state.events].sort(byTime), unread, unreadCount: unread.size };
+    });
+    if (refreshTimer) clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null;
+      void get().fetchThreat();
+    }, REFRESH_DEBOUNCE_MS);
   },
+
+  removeEvent: (id) =>
+    set((state) => {
+      const unread = new Set(state.unread);
+      unread.delete(id);
+      return {
+        events: state.events.filter((e) => e.id !== id),
+        unread,
+        unreadCount: unread.size,
+        selectedId: state.selectedId === id ? null : state.selectedId
+      };
+    }),
+
+  markAllRead: () => set({ unread: new Set(), unreadCount: 0 }),
+
+  setThreatLevel: (threatLevel) => set({ threatLevel })
 }));

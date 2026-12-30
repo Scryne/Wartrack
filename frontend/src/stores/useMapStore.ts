@@ -1,163 +1,176 @@
 import { create } from 'zustand';
-import type { Pin } from '../types';
+import type { Article, NewsPin, Pin } from '../types';
 import { WORKSPACES } from '../data/workspaces';
 import { apiFetch } from '../lib/api';
+import { expectOk } from '../lib/failure';
+import { isInTheatre } from './useFeedStore';
 
-export interface NewsPin {
-  id: number;
-  lat: number;
-  lng: number;
-  title: string;
-  source: string;
-  pubDate: string;
-  aiSummary?: string;
-  category: string;
-  link: string;
-  reliabilityScore?: number;
-  confidenceLabel?: 'Düşük' | 'Orta' | 'Yüksek';
-  reliabilitySignals?: string[];
-  insufficientData?: boolean;
-}
+export type { NewsPin } from '../types';
 
+type Bounds = [[number, number], [number, number]];
+
+/** Where the map should go next. A new object each time, so repeats count. */
+export type MapTarget =
+  | { kind: 'bounds'; bounds: Bounds }
+  | { kind: 'point'; lat: number; lng: number; articleId?: number; eventId?: number };
 
 interface MapStoreState {
   pins: Pin[];
   newsPins: NewsPin[];
-  selectedPin: Pin | null;
-  pinDrawerOpen: boolean;
+  /** The markers could not be loaded; what is drawn is the last known set. */
+  failed: boolean;
   editingPin: Pin | null;
-  mapCenter: [number, number];
-  zoom: number;
+  pinFormOpen: boolean;
+  /** The map is waiting for a click to place a mark. */
+  placing: boolean;
+  draft: [number, number] | null;
   activeWorkspace: string;
+  target: MapTarget;
+  legendFilters: string[];
+  hoveredLegendKey: string | null;
+  hoveredArticleId: number | null;
+
+  fetchPins: () => Promise<void>;
+  fetchNewsPins: () => Promise<void>;
+  addNewsPin: (article: Article) => void;
+  applySummary: (id: number, aiSummary: string) => void;
   setPins: (pins: Pin[]) => void;
   addPin: (pin: Pin) => void;
   updatePinLocal: (pin: Pin) => void;
   deletePinLocal: (id: number) => void;
+  createPin: (data: Pick<Pin, 'lat' | 'lng' | 'title' | 'description' | 'category'>) => Promise<Pin>;
+  updatePin: (id: number, data: Pick<Pin, 'title' | 'description' | 'category'>) => Promise<void>;
   deletePin: (id: number) => Promise<void>;
-  updatePin: (id: number, data: Partial<Pin>) => Promise<void>;
-  openDrawer: () => void;
-  openEditDrawer: (pin: Pin) => void;
-  closeDrawer: () => void;
-  closeEditDrawer: () => void;
-  setSelectedPin: (pin: Pin | null) => void;
-  setMapView: (center: [number, number], zoom: number) => void;
+  clearPins: () => Promise<number>;
+
+  setPlacing: (placing: boolean) => void;
+  openPinForm: (at: [number, number]) => void;
+  editPin: (pin: Pin) => void;
+  closePinForm: () => void;
   setActiveWorkspace: (workspaceId: string) => void;
-  fetchNewsPins: () => Promise<void>;
-  addNewsPin: (pin: NewsPin) => void;
-  legendFilters: string[];
-  hoveredLegendKey: string | null;
+  goTo: (target: MapTarget) => void;
   toggleLegendFilter: (key: string) => void;
   clearLegendFilters: () => void;
   setHoveredLegendKey: (key: string | null) => void;
+  setHoveredArticle: (id: number | null) => void;
 }
 
-export const useMapStore = create<MapStoreState>((set) => ({
+/** What GET /api/feed/map-pins returns at most. */
+const MAX_NEWS_PINS = 60;
+
+const json = (method: string, body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+const isPlaced = (article: Article): article is NewsPin => typeof article.lat === 'number' && typeof article.lng === 'number';
+
+const closedForm = { pinFormOpen: false, editingPin: null, draft: null, placing: false };
+
+export const useMapStore = create<MapStoreState>((set, get) => ({
   pins: [],
   newsPins: [],
-  selectedPin: null,
-  pinDrawerOpen: false,
+  failed: false,
   editingPin: null,
-  // Varsayılan kadraj varsayılan çalışma alanından gelir (tek kaynak: data/workspaces.ts).
-  mapCenter: WORKSPACES[0].center,
-  zoom: WORKSPACES[0].zoom,
-  activeWorkspace: 'iran-israel',
+  pinFormOpen: false,
+  placing: false,
+  draft: null,
+  activeWorkspace: WORKSPACES[0].id,
+  target: { kind: 'bounds', bounds: WORKSPACES[0].bounds },
   legendFilters: [],
   hoveredLegendKey: null,
-  setPins: (pins) => set({ pins }),
-  addPin: (pin) => {
-    // Deduped like prependArticle: a POST response and the pin:created socket
-    // event race, and the socket handler refetches the whole list when it does
-    // not yet see the id.
-    set((state) =>
-      state.pins.some((existing) => existing.id === pin.id)
-        ? state
-        : { pins: [pin, ...state.pins] }
-    );
-  },
-  updatePinLocal: (pin) => {
-    set((state) => ({
-      pins: state.pins.map((currentPin) => (currentPin.id === pin.id ? pin : currentPin)),
-      selectedPin: state.selectedPin?.id === pin.id ? pin : state.selectedPin,
-      editingPin: state.editingPin?.id === pin.id ? pin : state.editingPin
-    }));
-  },
-  deletePinLocal: (id) => {
-    set((state) => ({
-      pins: state.pins.filter((pin) => pin.id !== id),
-      selectedPin: state.selectedPin?.id === id ? null : state.selectedPin,
-      editingPin: state.editingPin?.id === id ? null : state.editingPin,
-      pinDrawerOpen: state.editingPin?.id === id ? false : state.pinDrawerOpen
-    }));
-  },
-  deletePin: async (id) => {
-    const response = await apiFetch(`/api/pins/${id}`, { method: 'DELETE' });
-    if (!response.ok) {
-      throw new Error('Pin silinemedi');
+  hoveredArticleId: null,
+
+  fetchPins: async () => {
+    try {
+      const response = await expectOk(await apiFetch('/api/pins'));
+      set({ pins: (await response.json()) as Pin[] });
+    } catch {
+      set({ failed: true });
     }
-    set((state) => ({
-      pins: state.pins.filter((pin) => pin.id !== id),
-      selectedPin: state.selectedPin?.id === id ? null : state.selectedPin,
-      editingPin: state.editingPin?.id === id ? null : state.editingPin,
-      pinDrawerOpen: state.editingPin?.id === id ? false : state.pinDrawerOpen
-    }));
   },
-  updatePin: async (id, data) => {
-    const response = await apiFetch(`/api/pins/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data)
-    });
-    if (!response.ok) {
-      throw new Error('İşaret güncellenemedi');
-    }
-    set((state) => ({
-      pins: state.pins.map((pin) => (pin.id === id ? { ...pin, ...data } : pin)),
-      selectedPin: state.selectedPin?.id === id ? { ...state.selectedPin, ...data } : state.selectedPin,
-      editingPin: state.editingPin?.id === id ? { ...state.editingPin, ...data } : state.editingPin
-    }));
-  },
-  openDrawer: () => {
-    set({ pinDrawerOpen: true, editingPin: null, selectedPin: null });
-  },
-  openEditDrawer: (pin) => {
-    set({ pinDrawerOpen: true, editingPin: pin, selectedPin: pin });
-  },
-  closeDrawer: () => {
-    set({ pinDrawerOpen: false, editingPin: null });
-  },
-  closeEditDrawer: () => {
-    set({ pinDrawerOpen: false, editingPin: null });
-  },
-  setSelectedPin: (pin) => set({ selectedPin: pin }),
-  setMapView: (center, zoom) => set({ mapCenter: center, zoom }),
-  setActiveWorkspace: (workspaceId) => {
-    const ws = WORKSPACES.find((w) => w.id === workspaceId);
-    if (ws) set({ activeWorkspace: workspaceId, mapCenter: ws.center, zoom: ws.zoom });
-  },
+
   fetchNewsPins: async () => {
     try {
-      const pins = await apiFetch('/api/feed/map-pins').then((r) => r.json());
-      if (Array.isArray(pins)) {
-        set({ newsPins: pins });
-      }
+      const response = await expectOk(await apiFetch('/api/feed/map-pins'));
+      set({ newsPins: ((await response.json()) as Article[]).filter(isPlaced), failed: false });
     } catch {
-      set({ newsPins: [] });
+      // Clearing the map here read as "nothing is happening".
+      set({ failed: true });
     }
   },
-  addNewsPin: (pin) => {
-    set((state) => {
-      const existing = state.newsPins.find((p) => p.id === pin.id);
-      if (existing) return state;
-      return { newsPins: [pin, ...state.newsPins].slice(0, 30) };
-    });
+
+  addNewsPin: (article) => {
+    if (!isPlaced(article) || !isInTheatre(article)) return;
+    set((state) =>
+      state.newsPins.some((p) => p.id === article.id)
+        ? state
+        : { newsPins: [article, ...state.newsPins].sort((a, b) => b.pubDate.localeCompare(a.pubDate)).slice(0, MAX_NEWS_PINS) }
+    );
   },
-  toggleLegendFilter: (key) => {
+
+  applySummary: (id, aiSummary) =>
+    set((state) => (state.newsPins.some((p) => p.id === id) ? { newsPins: state.newsPins.map((p) => (p.id === id ? { ...p, aiSummary } : p)) } : state)),
+
+  setPins: (pins) => set({ pins }),
+
+  addPin: (pin) => {
+    // The POST response and the pin:created socket event race.
+    set((state) => (state.pins.some((existing) => existing.id === pin.id) ? state : { pins: [pin, ...state.pins] }));
+  },
+
+  updatePinLocal: (pin) =>
     set((state) => ({
-      legendFilters: state.legendFilters.includes(key)
-        ? state.legendFilters.filter((item) => item !== key)
-        : [...state.legendFilters, key]
-    }));
+      pins: state.pins.map((current) => (current.id === pin.id ? pin : current)),
+      editingPin: state.editingPin?.id === pin.id ? pin : state.editingPin
+    })),
+
+  deletePinLocal: (id) =>
+    set((state) => ({
+      pins: state.pins.filter((pin) => pin.id !== id),
+      ...(state.editingPin?.id === id ? closedForm : {})
+    })),
+
+  createPin: async (data) => {
+    const response = await expectOk(await apiFetch('/api/pins', json('POST', data)));
+    const pin = (await response.json()) as Pin;
+    get().addPin(pin);
+    return pin;
   },
+
+  updatePin: async (id, data) => {
+    const response = await expectOk(await apiFetch(`/api/pins/${id}`, json('PUT', data)));
+    const body = (await response.json()) as { pin: Pin };
+    get().updatePinLocal(body.pin);
+  },
+
+  deletePin: async (id) => {
+    await expectOk(await apiFetch(`/api/pins/${id}`, { method: 'DELETE' }));
+    get().deletePinLocal(id);
+  },
+
+  clearPins: async () => {
+    const response = await expectOk(await apiFetch('/api/pins?all=1', { method: 'DELETE' }));
+    const { deleted } = (await response.json()) as { deleted: number };
+    set({ pins: [], ...closedForm });
+    return deleted;
+  },
+
+  setPlacing: (placing) => set(placing ? { ...closedForm, placing } : { placing }),
+  openPinForm: (draft) => set({ draft, pinFormOpen: true, editingPin: null, placing: true }),
+  editPin: (pin) => set({ ...closedForm, pinFormOpen: true, editingPin: pin }),
+  closePinForm: () => set(closedForm),
+
+  setActiveWorkspace: (workspaceId) => {
+    const ws = WORKSPACES.find((w) => w.id === workspaceId);
+    if (ws) set({ activeWorkspace: workspaceId, target: { kind: 'bounds', bounds: ws.bounds } });
+  },
+  goTo: (target) => set({ target }),
+
+  toggleLegendFilter: (key) =>
+    set((state) => ({
+      legendFilters: state.legendFilters.includes(key) ? state.legendFilters.filter((item) => item !== key) : [...state.legendFilters, key]
+    })),
   clearLegendFilters: () => set({ legendFilters: [] }),
-  setHoveredLegendKey: (key) => set({ hoveredLegendKey: key })
+  setHoveredLegendKey: (hoveredLegendKey) => set({ hoveredLegendKey }),
+  setHoveredArticle: (hoveredArticleId) => {
+    if (get().hoveredArticleId !== hoveredArticleId) set({ hoveredArticleId });
+  }
 }));

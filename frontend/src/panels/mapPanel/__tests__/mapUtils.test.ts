@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { escapeHtml, toSafeUrl } from "../mapUtils";
+import L from "leaflet";
+import { cluster, escapeHtml, toSafeUrl } from "../mapUtils";
 
 /**
  * D5: toSafeUrl validated the scheme but returned the URL unescaped, and the
@@ -42,5 +43,16 @@ describe("toSafeUrl", () => {
 describe("escapeHtml", () => {
   it("escapes all five significant characters", () => {
     expect(escapeHtml(`<>&"'`)).toBe("&lt;&gt;&amp;&quot;&#39;");
+  });
+});
+
+describe("cluster", () => {
+  // One degree is ten pixels, so three degrees overlap and five do not.
+  const project = (at: L.LatLng) => L.point(at.lng * 10, at.lat * 10);
+  it("folds places that would overlap and keeps every item and place", () => {
+    const items = [{ lat: 32, lng: 34 }, { lat: 32, lng: 34 }, { lat: 31.5, lng: 34.5 }, { lat: 35, lng: 51 }];
+    const clusters = cluster(items, project);
+    expect(clusters.map((c) => [c.items.length, c.points.size])).toEqual([[3, 2], [1, 1]]);
+    expect([clusters[0].lat, clusters[0].lng]).toEqual([32, 34]);
   });
 });

@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
-import { KeyRound, Settings, Volume2, VolumeX } from 'lucide-react';
-import { useConnectionStore } from '../stores/useConnectionStore';
+import { KeyRound, Monitor, Moon, Search, Settings, Sun, Volume2, VolumeX } from 'lucide-react';
+import { useNow } from '../hooks/useNow';
+import { THREAT_LABEL } from '../lib/threat';
+import { formatAgo, formatFull } from '../lib/time';
 import { useAuthStore } from '../stores/useAuthStore';
+import { useConnectionStore } from '../stores/useConnectionStore';
 import { useEventStore } from '../stores/useEventStore';
 import { useFeedStore } from '../stores/useFeedStore';
+import { useOverlayStore } from '../stores/useOverlayStore';
 import { useSettingsStore } from '../stores/useSettingsStore';
+import { useThemeStore, type ThemeChoice } from '../stores/useThemeStore';
 import { useWatchlistStore } from '../stores/useWatchlistStore';
-import { THREAT_SCALE } from '../lib/threat';
 
 const clockFormat = new Intl.DateTimeFormat('tr-TR', {
   hour: '2-digit',
@@ -16,106 +20,141 @@ const clockFormat = new Intl.DateTimeFormat('tr-TR', {
   timeZone: 'Europe/Istanbul'
 });
 
-const StatusBar = () => {
+/** Its own component so that the bar does not re-render every second. */
+function Clock() {
+  const [time, setTime] = useState(() => clockFormat.format(new Date()));
+  useEffect(() => {
+    const timer = setInterval(() => setTime(clockFormat.format(new Date())), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <time className="bar-clock" title="İstanbul saati">
+      {time}
+    </time>
+  );
+}
+
+const THEMES: Record<ThemeChoice, { label: string; next: ThemeChoice; Icon: typeof Sun }> = {
+  system: { label: 'Sistem teması', next: 'light', Icon: Monitor },
+  light: { label: 'Açık tema', next: 'dark', Icon: Sun },
+  dark: { label: 'Koyu tema', next: 'system', Icon: Moon }
+};
+
+function ThemeButton() {
+  const choice = useThemeStore((s) => s.choice);
+  const setChoice = useThemeStore((s) => s.setChoice);
+  const { label, next, Icon } = THEMES[choice];
+  const title = `${label}. ${THEMES[next].label} için basın`;
+  return (
+    <button type="button" className="icon-btn" aria-label={title} title={title} onClick={() => setChoice(next)}>
+      <Icon size={17} strokeWidth={1.75} />
+    </button>
+  );
+}
+
+/** When the sources were last read, and how many of them answer. */
+function Freshness() {
+  const now = useNow();
+  const { lastScanAt, scanKnown, sources, refreshing } = useFeedStore();
+  if (!scanKnown) return null;
+  const broken = sources.filter((s) => s.health !== 'healthy').length;
+  const text = refreshing ? 'Kaynaklar taranıyor…' : lastScanAt ? `Tarandı ${formatAgo(lastScanAt, now)}` : 'Bu oturumda taranmadı';
+  return (
+    <button
+      type="button"
+      className="bar-fresh"
+      title={`${lastScanAt ? `Son tarama ${formatFull(lastScanAt)}. ` : ''}Kaynakların durumu için basın`}
+      onClick={() => useSettingsStore.getState().setOpen(true, 'intelligence')}
+    >
+      <span>{text}</span>
+      {sources.length > 0 ? (
+        <span className="bar-sources" data-broken={broken > 0}>
+          {sources.length - broken}/{sources.length} kaynak
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
+function StatusBar() {
   const connected = useConnectionStore((s) => s.connected);
   const problem = useConnectionStore((s) => s.problem);
   const hasKey = useAuthStore((s) => s.apiKey.trim().length > 0);
   // The server refused the stream for its key; say so instead of "no connection".
-  const needsKey = problem === 'unauthorized';
+  const needsKey = !connected && problem === 'unauthorized';
   const level = useEventStore((s) => s.threatLevel);
-  const { keywords, matches } = useWatchlistStore();
-  const watchCount = useFeedStore((s) => s.articles.filter((a) => matches(a.title).length > 0).length);
+  const matchArticle = useWatchlistStore((s) => s.matchArticle);
+  const keywords = useWatchlistStore((s) => s.keywords);
+  const watchCount = useFeedStore((s) => (keywords.length === 0 ? 0 : s.articles.filter((a) => matchArticle(a).length > 0).length));
   const threatSound = useSettingsStore((s) => s.threatSound);
-  const [time, setTime] = useState(() => clockFormat.format(new Date()));
-  const [isCompact, setIsCompact] = useState(() => window.innerWidth < 1100);
-  const scale = THREAT_SCALE[level];
-
-  useEffect(() => {
-    const t = setInterval(() => setTime(clockFormat.format(new Date())), 1000);
-    return () => clearInterval(t);
-  }, []);
-
-  useEffect(() => {
-    const onResize = () => setIsCompact(window.innerWidth < 1100);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
 
   return (
-    <header className="wt-statusbar">
-      <div className="wt-statusbar-group">
-        <h1 className="wt-wordmark">WARTRACKER</h1>
-        {!isCompact ? <span className="wt-statusbar-meta">İRAN–İSRAİL · LEVANT</span> : null}
-      </div>
+    <header className="bar">
+      <h1 className="wordmark">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path d="M2 17.5h20" />
+          <path d="M5 17.5v-3M9 17.5V8M13 17.5v-6M17 17.5V4" />
+        </svg>
+        Wartracker
+      </h1>
 
-      <div className="wt-statusbar-group" aria-live="polite">
-        <div className="wt-threat-chip" title={`Tehdit seviyesi ${level}/5: ${scale.label}`}>
-          <span className="wt-threat-chip-value" style={{ color: scale.color }}>
-            {level}
-          </span>
-          <span className="wt-threat-chip-label">
-            <span className="wt-statusbar-meta">TEHDİT</span>
-            <span style={{ color: scale.color }}>{scale.label}</span>
-          </span>
-          <span className="wt-threat-bars" aria-hidden="true">
-            {[1, 2, 3, 4, 5].map((i) => (
-              <span key={i} style={{ height: 6 + i * 3, background: i <= level ? scale.color : 'var(--color-border-strong)' }} />
-            ))}
-          </span>
-        </div>
+      <p className="bar-level" data-level={level} title={`Tehdit seviyesi ${level}/5`}>
+        <span className="bar-level-n">{level}</span>
+        <span>{THREAT_LABEL[level]}</span>
+      </p>
 
-        {!connected && needsKey ? (
+      <div className="bar-state" aria-live="polite">
+        {needsKey ? (
           <button
             type="button"
-            className="wt-live wt-live-action"
-            data-connected="false"
-            title="Canlı akış operatör anahtarı ister. Anahtarı Ayarlar'a girin."
+            className="bar-key"
+            title="Canlı akış ve yazma işlemleri operatör anahtarı ister"
             onClick={() => useSettingsStore.getState().setOpen(true, 'security')}
           >
-            <KeyRound size={12} strokeWidth={2} aria-hidden="true" />
-            {hasKey ? 'ANAHTAR GEÇERSİZ' : 'ANAHTAR GEREKLİ'}
+            <KeyRound size={14} strokeWidth={2} aria-hidden="true" />
+            {hasKey ? 'Anahtar geçersiz' : 'Anahtar gerekli'}
           </button>
         ) : (
-          <span className="wt-live" data-connected={connected}>
-            <span className="wt-live-dot" aria-hidden="true" />
-            {connected ? 'CANLI' : 'BAĞLANTI YOK'}
+          <span className="bar-live" data-connected={connected}>
+            {connected ? 'Canlı' : 'Bağlantı yok'}
           </span>
         )}
       </div>
 
-      <div className="wt-statusbar-group">
-        {keywords.length > 0 && watchCount > 0 ? (
-          <span className="wt-watch-count">{watchCount} izlenen haber</span>
-        ) : null}
+      <Freshness />
 
-        <button
-          type="button"
-          className="btn-ghost wt-icon-button"
-          aria-pressed={threatSound}
-          aria-label={isCompact ? 'Uyarı sesi' : undefined}
-          title={threatSound ? 'Uyarı sesleri açık: kapatmak için basın' : 'Uyarı sesleri kapalı: açmak için basın'}
-          onClick={() => useSettingsStore.getState().update({ threatSound: !threatSound })}
-        >
-          {threatSound ? <Volume2 size={16} strokeWidth={1.75} aria-hidden="true" /> : <VolumeX size={16} strokeWidth={1.75} aria-hidden="true" />}
-          {!isCompact ? <span className="wt-statusbar-meta">UYARI SESİ</span> : null}
+      {watchCount > 0 ? (
+        <button type="button" className="bar-watch" title={`İzlenen: ${keywords.join(', ')}`} onClick={() => useOverlayStore.getState().setDeskTab('feed')}>
+          {watchCount} izlenen haber
         </button>
+      ) : null}
 
-        <time className="wt-clock" title="İstanbul saati">
-          {time}
-        </time>
+      <span className="bar-space" />
 
-        <button
-          type="button"
-          className="btn-ghost wt-icon-button"
-          aria-label="Ayarları aç"
-          title="Ayarlar"
-          onClick={() => useSettingsStore.getState().setOpen(true)}
-        >
-          <Settings size={16} strokeWidth={1.75} />
-        </button>
-      </div>
+      <button type="button" className="bar-search" aria-label="Ara ya da komut ver, Ctrl K" aria-keyshortcuts="Control+K Meta+K" onClick={() => useOverlayStore.getState().openCommandPalette()}>
+        <Search size={16} strokeWidth={1.75} aria-hidden="true" />
+        <span>Ara ya da komut ver</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+
+      <Clock />
+
+      <button
+        type="button"
+        className="icon-btn"
+        aria-pressed={threatSound}
+        aria-label="Sesli uyarı"
+        title={threatSound ? 'Sesli uyarı açık, kapatmak için basın' : 'Sesli uyarı kapalı, açmak için basın'}
+        onClick={() => void useSettingsStore.getState().toggleSound()}
+      >
+        {threatSound ? <Volume2 size={17} strokeWidth={1.75} /> : <VolumeX size={17} strokeWidth={1.75} />}
+      </button>
+      <ThemeButton />
+      <button type="button" className="icon-btn" aria-label="Ayarları aç" title="Ayarlar" onClick={() => useSettingsStore.getState().setOpen(true)}>
+        <Settings size={17} strokeWidth={1.75} />
+      </button>
     </header>
   );
-};
+}
 
 export default StatusBar;
