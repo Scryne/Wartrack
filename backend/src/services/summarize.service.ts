@@ -1,7 +1,7 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import db from "../db";
 import { getStringSetting } from "./settings.service";
-import { sanitizeAiOutput, validateTurkishOutput } from "../lib/languageGuard";
+import { dropCommentary, sanitizeAiOutput, validateTurkishOutput } from "../lib/languageGuard";
 import { checkSummaryPlaces, withPlaceGlossary } from "../lib/placeNames";
 import { THEATRE_SQL } from "./relevance.service";
 
@@ -113,7 +113,7 @@ function settleItem(item: QueueItem, value: SummarizeResult): void {
 }
 
 function cleanSummary(text: string): string {
-  return sanitizeAiOutput(
+  return dropCommentary(sanitizeAiOutput(
     text
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
@@ -128,7 +128,7 @@ function cleanSummary(text: string): string {
     .replace(/^#+\s/gm, '')
     .replace(/\s{2,}/g, ' ')
     .trim()
-  );
+  ));
 }
 
 async function processQueue(): Promise<void> {

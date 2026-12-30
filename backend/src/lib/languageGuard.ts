@@ -164,6 +164,20 @@ export function sanitizeAiOutput(text: string): string {
   return text.replace(ALLOWED_OUTPUT_CHARS, "").replace(/[^\S\r\n]{2,}/g, " ").trim();
 }
 
+/**
+ * Cuts a closing sentence that interprets instead of reporting ("Bu durum,
+ * İran'ın tutumunu gösteriyor."). The prompt forbids it and the 4B model still
+ * writes it in about one summary out of five; it states the model's opinion in
+ * the voice of the news.
+ */
+export function dropCommentary(text: string): string {
+  const cut = text.replace(
+    /\s+(?:Bu(?: da)?|Bu (?:durum|gelişme|olay|saldırı|karar|açıklama|adım|hamle)(?:lar|ler)?),?\s[^.!?]*(?:gösteriyor|göstermektedir|yansıtıyor|yansıtmaktadır|işaret ediyor|işaret etmektedir|anlamına geliyor|anlamına gelmektedir|ortaya koyuyor|vurguluyor)[.!]?\s*$/u,
+    ""
+  );
+  return cut.length >= 20 ? cut : text;
+}
+
 export function validateTurkishOutput(text: string): LanguageValidationResult {
   const reasons: string[] = [];
   const hasDisallowedScript = DISALLOWED_SCRIPT_RANGES.test(text);

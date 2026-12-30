@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { decodeEntities, htmlToText } from "../src/lib/htmlText";
+import { decodeEntities, dropByline, htmlToText } from "../src/lib/htmlText";
+import { dropCommentary } from "../src/lib/languageGuard";
 import { decodeFeedBody } from "../src/services/rss.service";
 
 describe("feed markup becomes the text the reader would see", () => {
@@ -28,6 +29,32 @@ describe("feed markup becomes the text the reader would see", () => {
     const text = htmlToText("word ".repeat(200), 50);
     expect(text.length).toBeLessThanOrEqual(50);
     expect(text).toMatch(/word…$/);
+  });
+});
+
+describe("a reporter's name does not enter the story", () => {
+  const title = "Palestinian citizen of Israel dies during police raid in Tayibe";
+  it("drops the repeated headline and the byline", () => {
+    expect(dropByline(`${title} Nadav Rapaport on Wed, 12/30/2026 - 09:16 A 66-year-old man dies of a heart attack`, title)).toBe("A 66-year-old man dies of a heart attack");
+  });
+  it("leaves an ordinary description alone", () => {
+    const text = "Israel struck Tyre on Wed, officials said, killing three.";
+    expect(dropByline(text, title)).toBe(text);
+    expect(dropByline("", title)).toBe("");
+  });
+});
+
+describe("a summary reports and does not interpret", () => {
+  it("cuts the model's closing opinion", () => {
+    expect(dropCommentary("İran, yedi şart yerine gelene kadar görüşme olmayacağını duyurdu. Bu durum, İran'ın ABD'nin girişimlerine karşı tutumunu gösteriyor.")).toBe(
+      "İran, yedi şart yerine gelene kadar görüşme olmayacağını duyurdu."
+    );
+  });
+  it("keeps a second sentence that reports, and a summary that is only the opinion", () => {
+    const report = "Hudeyde limanı vuruldu. Bu saldırıda 37 kişi öldü.";
+    expect(dropCommentary(report)).toBe(report);
+    const only = "Bu durum bölgedeki gerilimi gösteriyor.";
+    expect(dropCommentary(only)).toBe(only);
   });
 });
 

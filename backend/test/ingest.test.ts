@@ -68,6 +68,10 @@ describe("a collection cycle", () => {
     expect(result).toMatchObject({ newArticles: 2, newEvents: 1, failedSources: [] });
     expect(io.of("article:new").map((a) => [a.guid, a.inTheatre]).sort()).toEqual([["review", false], ["strike", true]]);
     expect(io.of("event:new").map((e) => e.title)).toEqual(["Airstrike hits Damascus warehouse"]);
+    // One reading of severity for the card, the marker and the event log.
+    const strike = io.of("article:new").find((a) => a.guid === "strike");
+    expect(String(strike?.severity)).toBe(String(io.of("event:new")[0].severity));
+    expect(io.of("article:new").find((a) => a.guid === "review")?.severity).toBeNull();
     // Clients draw on article:new, so classification has to be over by then.
     expect(io.events.findIndex((e) => e.name === "event:new")).toBeLessThan(io.events.findIndex((e) => e.name === "article:new"));
   });

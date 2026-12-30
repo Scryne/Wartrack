@@ -1,3 +1,4 @@
+import { withPlaceGlossary } from "../lib/placeNames";
 import { Router } from "express";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import db from "../db";
@@ -387,11 +388,12 @@ async function generateBrief(articles: BriefArticleRow[]): Promise<BriefResponse
     .join("\n");
 
   const measured = measureContext();
-  const prompt = `Son 6 saatte bölgeden gelen haberler aşağıda. En önemli 3-4 gelişmeyi madde madde, Türkçe yaz.
+  // Same glossary as the summaries: without it the brief kept "Strait of Hormuz".
+  const prompt = withPlaceGlossary(`Son 6 saatte bölgeden gelen haberler aşağıda. En önemli 3-4 gelişmeyi madde madde, Türkçe yaz.
 
 HABERLER:
 ${context}
-`;
+`);
 
   for (const provider of BRIEF_PROVIDERS) {
     if (!provider.available()) continue;

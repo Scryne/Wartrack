@@ -34,3 +34,16 @@ export function htmlToText(html: string, maxLength = 500): string {
   const lastSpace = cut.lastIndexOf(" ");
   return `${(lastSpace > maxLength * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
 }
+
+/** Drupal's node byline: "Nadav Rapaport on Wed, 12/30/2026 - 09:16". */
+const BYLINE = /^\S.{0,58}? on (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{1,2}\/\d{1,2}\/\d{4} - \d{1,2}:\d{2}\s*/;
+
+/**
+ * Middle East Eye opens every description with the headline and the reporter's
+ * name. Left in, the local model read the name as part of the story: a brief on
+ * 2026-12-30 reported the journalist who wrote about a death as the dead man.
+ */
+export function dropByline(description: string, title: string): string {
+  const body = title && description.startsWith(title) ? description.slice(title.length).trimStart() : description;
+  return body.replace(BYLINE, "");
+}

@@ -4,8 +4,9 @@ import { extractGeoFromText } from '../lib/geoExtract';
 import { computeReliability } from './reliability.service';
 import { validateTurkishOutput } from '../lib/languageGuard';
 import { toIsoOrNull } from '../lib/time';
-import { htmlToText } from '../lib/htmlText';
+import { dropByline, htmlToText } from '../lib/htmlText';
 import { foldTurkish } from '../lib/fold';
+import { detectSeverity } from '../lib/severity';
 import { validateUrlShape } from '../lib/ssrfGuard';
 import { CONNECT_TIMEOUT_MS, safeFetch } from '../lib/safeFetch';
 import { THEATRE_SQL, THEATRE_THRESHOLD } from './relevance.service';
@@ -222,7 +223,7 @@ async function fetchSingleSource(source: RssSource): Promise<Article[]> {
     const parsedPubDate = toIsoOrNull(item.isoDate) ?? toIsoOrNull(item.pubDate) ?? nowIso;
     const pubDate = parsedPubDate < nowIso ? parsedPubDate : nowIso;
     const title = htmlToText(item.title ?? '', 300) || '(başlıksız)';
-    const description = htmlToText(item.contentSnippet || item.content || '');
+    const description = dropByline(htmlToText(item.contentSnippet || item.content || ''), title);
     const coords = extractGeoFromText(`${title} ${description}`);
 
     return {
@@ -490,10 +491,14 @@ type ArticleRow = Article & { theatreScore: number | null };
 function presentArticle(row: ArticleRow, corroboration: Map<number, number>) {
   const { theatreScore, ...article } = row;
   const corroborationCount = corroboration.get(row.id as number) ?? 1;
+  const inTheatre = row.lat != null && row.lng != null && (theatreScore === null || theatreScore >= THEATRE_THRESHOLD);
   return {
     ...article,
     aiSummary: row.aiSummary && validateTurkishOutput(row.aiSummary).valid ? row.aiSummary : undefined,
-    inTheatre: row.lat != null && row.lng != null && (theatreScore === null || theatreScore >= THEATRE_THRESHOLD),
+    inTheatre,
+    // The same reading the event log uses. The client kept its own list of
+    // words and marked "ceasefire" critical because it contains "fire".
+    severity: inTheatre ? detectSeverity(row.title, row.description) : null,
     corroborationCount,
     ...computeReliability({ source: row.source, title: row.title, description: row.description, pubDate: row.pubDate, corroborationCount })
   };
