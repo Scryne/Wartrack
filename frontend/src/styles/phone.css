@@ -115,3 +115,58 @@
   .situation > h2 { font-size: 20px; }
   .situation .figures, .situation .why { display: none; }
 }
+
+/* Yan çevrilmiş telefon: harita solda, konsol sağda. */
+@media (max-width: 859px) and (max-height: 500px) and (orientation: landscape) {
+  :root { --tabbar: calc(48px + env(safe-area-inset-bottom, 0px)); --half: 46%; }
+  .stage { flex-direction: row; }
+  .map { margin: 0 -16px 0 0; }
+  .console { width: var(--half); flex: none; overflow-y: auto; border-radius: 20px 0 0 20px; padding-bottom: 8px; }
+  .app[data-view='map']:not(:has(.sheet:is([data-page='pin'], [data-page='brief']))) .topbar { right: calc(var(--half) + 8px); }
+  .app[data-view='map'] .map-tools { right: 26px; }
+  .map-regions { max-width: calc(54vw - 80px); }
+  .situation .why, .situation .figures { display: none; }
+  .app[data-page='true'] .sheet[data-page='place'] { inset: 0 0 0 calc(100% - var(--half)); border-radius: 20px 0 0 20px; }
+  .tabbar button { font-size: 12.5px; gap: 0; }
+}
+@media (min-width: 860px) and (max-height: 640px) {
+  .situation .figures { display: none; }
+  .map-tools .icon-btn { height: 30px; }
+}
+
+@media (min-width: 860px) and (max-width: 1279px) { .strip-state { display: none; } .strip-head { justify-content: space-between; } }
+
+/* Dar pencere: bölge hapı ikinci satıra iner, konsol daralır. */
+@media (min-width: 860px) and (max-width: 1599px) {
+  .bar-brand:has(.bar-watch) .bar-fresh > span:first-child { display: none; }
+}
+@media (min-width: 860px) and (max-width: 1399px) {
+  .bar-fresh > span:first-child { display: none; }
+}
+@media (min-width: 860px) and (max-width: 1239px) {
+  .topbar { flex-wrap: wrap; max-width: calc(100vw - var(--sheet-w) - var(--edge) * 2 - 60px); }
+  .map-regions { order: 3; }
+  .draw { top: 126px; left: var(--edge); transform: none; }
+}
+@media (min-width: 860px) and (max-width: 1180px) {
+  :root { --card-w: 300px; }
+  .situation { padding: 16px 18px; }
+  .situation h2 { font-size: 25px; }
+  .figures { gap: 0 14px; }
+  .figures dd { font-size: 26px; }
+  .figures small, .strip-state { display: none; }
+  .strip-head { justify-content: space-between; }
+}
+
+/* Seviye adı düğmenin altına girmesin. */
+@media (max-width: 859px) and (max-height: 500px) and (orientation: landscape), (max-width: 359px) {
+  .scale i { width: 11px; }
+  .scale b { font-size: 16px; margin-left: 6px; }
+  .situation-foot .btn { padding-inline: 12px; }
+}
+
+/* Kopma şeridi haritanın ortasında durur; arama kutusunu ve araçları örtmez. */
+@media (min-width: 860px) {
+  .banner { left: calc((100vw - var(--sheet-w) - var(--edge) - 60px) / 2); max-width: calc(100vw - var(--sheet-w) - var(--edge) * 3 - 68px); }
+}
+@media (min-width: 860px) and (max-width: 1239px) { .banner { top: 126px; } }

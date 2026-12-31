@@ -4,7 +4,7 @@ import { useNow } from '../hooks/useNow';
 import { situationHeadline } from '../lib/headline';
 import { CONFIDENCE_LABEL, THREAT_LABEL, TREND_LABEL, type ThreatLevel } from '../lib/threat';
 import { formatAgo, parseTimestamp } from '../lib/time';
-import { useEventStore } from '../stores/useEventStore';
+import { isLevelKnown, useEventStore } from '../stores/useEventStore';
 import { useFeedStore } from '../stores/useFeedStore';
 import { useOverlayStore } from '../stores/useOverlayStore';
 
@@ -19,6 +19,8 @@ function SituationPanel() {
   const now = useNow();
   const level = useEventStore((s) => s.threatLevel);
   const threat = useEventStore((s) => s.threat);
+  const known = useEventStore(isLevelKnown);
+  const failed = useEventStore((s) => s.threatFailed) && !threat;
   const events = useEventStore((s) => s.events);
   const fetchThreat = useEventStore((s) => s.fetchThreat);
   const { lastScanAt, scanKnown, refreshing, refresh } = useFeedStore();
@@ -35,18 +37,27 @@ function SituationPanel() {
   const metrics = threat?.metrics;
 
   return (
-    <section className="situation" data-obstacle data-level={level} aria-labelledby="situation-title">
-      <div className="scale" role="img" aria-label={`Tehdit seviyesi 5 üzerinden ${level}: ${THREAT_LABEL[level]}`}>
+    <section className="situation" data-obstacle data-level={known ? level : 0} aria-labelledby="situation-title">
+      <div className="scale" role="img" aria-label={known ? `Tehdit seviyesi 5 üzerinden ${level}: ${THREAT_LABEL[level]}` : 'Tehdit seviyesi henüz bilinmiyor'}>
         {LEVELS.map((n) => (
-          <i key={n} data-on={n <= level} data-current={n === level} />
+          <i key={n} data-on={known && n <= level} data-current={known && n === level} />
         ))}
-        <b>{THREAT_LABEL[level]}</b>
-        <span>Seviye {level}/5</span>
+        <b>{known ? THREAT_LABEL[level] : 'Seviye bilinmiyor'}</b>
+        {known ? <span>Seviye {level}/5</span> : null}
       </div>
 
-      <h2 id="situation-title">{situationHeadline(threat, events, now)}</h2>
+      <h2 id="situation-title">{failed ? 'Durum alınamadı' : situationHeadline(threat, events, now)}</h2>
 
-      {stale ? (
+      {failed ? (
+        <p className="situation-stale">
+          Sunucu analizi göndermedi. Dakikada bir yeniden denenir.{' '}
+          <button type="button" className="link" onClick={() => void fetchThreat()}>
+            Şimdi dene
+          </button>
+        </p>
+      ) : null}
+
+      {stale && !failed ? (
         <p className="situation-stale">
           {Number.isFinite(scanned) ? `Kaynaklar en son ${formatAgo(lastScanAt, now)} okundu` : 'Kaynaklar sunucu açıldığından beri okunmadı'}; sayılar şu anı
           göstermiyor olabilir.{' '}
@@ -80,7 +91,7 @@ function SituationPanel() {
           Durum özeti
         </button>
         <details className="why">
-          <summary>Seviye neden {level}?</summary>
+          <summary>{threat ? `Seviye neden ${level}?` : 'Seviye nasıl bulunur?'}</summary>
           {threat ? (
             <>
               <ul>
@@ -94,7 +105,7 @@ function SituationPanel() {
               </p>
             </>
           ) : (
-            <p>Sunucudan henüz analiz gelmedi.</p>
+            <p>Son 24 saatin olaylarından, şiddet ve teyitle hesaplanır. Sunucudan henüz analiz gelmedi.</p>
           )}
         </details>
       </div>

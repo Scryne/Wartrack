@@ -66,4 +66,11 @@ describe('map placement', () => {
     const result = place(input(crowd, { width: 390, height: 400 }));
     expect(result.unnamed).toBeGreaterThan(0);
   });
+
+  it('drops a country name rather than letting it drift onto a neighbour', () => {
+    const syria = at('Suriye', 35, 38, 6, 'country');
+    const [x, y] = project(35, 38);
+    const { labels } = place(input([syria], { k: 11, obstacles: [[x - 90, y - 50, x + 90, y + 50]] }));
+    expect(labels.some((l) => l.count === 6)).toBe(false);
+  });
 });

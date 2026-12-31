@@ -42,7 +42,7 @@ function EventRow({ event, now, unread, selected, corroboration }: { event: Even
           </time>
         </span>
         <span className="event-title" lang="en">
-          {event.title}
+          {event.title || 'Başlıksız haber'}
         </span>
         <span className="event-source">
           {event.source ?? 'Kaynak belirtilmedi'}

@@ -4,7 +4,7 @@ import type { Event } from "../../types";
 const apiFetch = vi.fn();
 vi.mock("../../lib/api", () => ({ apiFetch: (...args: unknown[]) => apiFetch(...args) }));
 
-const { useEventStore } = await import("../useEventStore");
+const { isLevelKnown, useEventStore } = await import("../useEventStore");
 
 /**
  * The threat level has one source: GET /api/events/threat-analysis. The store
@@ -50,7 +50,7 @@ function makeEvent(overrides: Partial<Event>): Event {
 
 beforeEach(() => {
   apiFetch.mockReset();
-  useEventStore.setState({ events: [], unreadCount: 0, threatLevel: 1, threat: null });
+  useEventStore.setState({ events: [], unreadCount: 0, threatLevel: 1, threat: null, threatFailed: false });
 });
 
 afterEach(() => {
@@ -97,5 +97,14 @@ describe("threat level", () => {
 
     expect(apiFetch).toHaveBeenCalledTimes(1);
     expect(useEventStore.getState().threatLevel).toBe(2);
+  });
+
+  it("counts the level as unknown until the server has said something", async () => {
+    apiFetch.mockRejectedValueOnce(new Error("offline"));
+    await useEventStore.getState().fetchThreat();
+    expect(useEventStore.getState().threatFailed).toBe(true);
+    expect(isLevelKnown(useEventStore.getState())).toBe(false);
+    useEventStore.getState().setThreatLevel(3);
+    expect(isLevelKnown(useEventStore.getState())).toBe(true);
   });
 });

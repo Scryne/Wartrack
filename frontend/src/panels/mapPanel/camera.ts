@@ -8,7 +8,7 @@ export interface Padding {
 /** What the panels leave free. Measured, because their width follows the window. */
 export function viewPadding(map: L.Map, point = false): Padding {
   const { x: width, y: height } = map.getSize();
-  if (width < 860) return { paddingTopLeft: [26, 164], paddingBottomRight: [56, 44] };
+  if (width < 860) return { paddingTopLeft: [26, Math.min(164, Math.round(height * 0.34))], paddingBottomRight: [56, 44] };
   const frame = map.getContainer().getBoundingClientRect();
   const box = (selector: string) => {
     const r = document.querySelector(selector)?.getBoundingClientRect();

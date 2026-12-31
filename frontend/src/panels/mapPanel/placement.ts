@@ -122,7 +122,9 @@ export function standsOf(places: Place[], project: Project, selected: string | n
 const PLACE_SPOTS = (h: number, w: number): Array<[number, number]> => [
   [0, 17], [-w / 2 - 6, -6], [w / 2 + 6, -6], [-w / 2 - 6, -h / 2], [w / 2 + 6, -h / 2], [w / 2 + 6, 15], [-w / 2 - 6, 15], [0, -h - 16], [0, 40], [-w / 2 - 6, 38], [w / 2 + 6, 38]
 ];
-const COUNTRY_SPOTS: Array<[number, number]> = [[0, 0], [0, 34], [0, -34], [-46, 0], [46, 0], [0, 66], [0, -66], [-60, 40], [60, 40], [-60, -40], [60, -40], [-100, 0], [100, 0]];
+const COUNTRY_SPOTS: Array<[number, number]> = [[0, 0], [0, 34], [0, -34], [-46, 0], [46, 0], [0, 66], [0, -66], [-60, 40], [60, 40], [-60, -40], [60, -40], [-100, 0], [100, 0], [-70, 66], [70, 66], [-70, -66], [70, -66], [0, 100], [0, -100]];
+/** Degrees a name may move and still sit on its own land; wide countries have more room. */
+const ROOM: Record<string, number> = { İran: 6, 'Suudi Arabistan': 6, Türkiye: 4.5, Mısır: 4, Irak: 3.2, Yemen: 3.2 };
 
 /**
  * Names by priority: a name that finds no free spot is left out rather than
@@ -146,6 +148,11 @@ export function place(input: PlacementInput): Placement {
     return null;
   };
 
+  const onOwnLand = (name: string) => {
+    const reach = Math.max(18, k * (ROOM[name] ?? 2.6));
+    return COUNTRY_SPOTS.filter(([dx, dy]) => Math.hypot(dx, dy) <= reach);
+  };
+
   const stands = standsOf(input.places, project, selected);
   const pointed = stands.filter((s) => s.precision !== 'country');
   for (const stand of pointed) {
@@ -160,28 +167,29 @@ export function place(input: PlacementInput): Placement {
   // Painter's order: what stands further south is in front.
   out.cores.sort((a, b) => a.y - b.y);
 
-  const byWeight = [...out.cores].sort((a, b) => Number(b.stand.key === selected) - Number(a.stand.key === selected) || weight(b.stand) - weight(a.stand));
-  for (const { stand, x, y, shape } of byWeight) {
-    const count = stand.reports.filter(input.inView).length;
-    const w = measure(stand.title, FONT.place) + measure(String(count), FONT.count) + 26;
-    const at = put(x, y, w, 25, PLACE_SPOTS(shape.height, shape.width));
-    if (at) out.labels.push({ key: stand.key, kind: 'place', text: stand.title, x: at[0], y: at[1], stand, count });
-    else out.unnamed++;
-  }
-
-  const named = new Set<string>();
-  for (const stand of stands) {
-    if (stand.precision !== 'country') continue;
+  // One queue for both kinds: forty reports on a country outrank one on a town.
+  const named = new Set(stands.filter((s) => s.precision === 'country').map((s) => s.places[0].name));
+  const coreOf = new Map(out.cores.map((c) => [c.stand.key, c]));
+  const queue = [...stands].sort((a, b) => Number(b.key === selected) - Number(a.key === selected) || weight(b) - weight(a));
+  for (const stand of queue) {
+    const shown = stand.reports.filter(input.inView);
+    if (stand.precision !== 'country') {
+      const core = coreOf.get(stand.key);
+      if (!core) continue;
+      const w = measure(stand.title, FONT.place) + measure(String(shown.length), FONT.count) + 26;
+      const at = put(core.x, core.y, w, 25, PLACE_SPOTS(core.shape.height, core.shape.width));
+      if (at) out.labels.push({ key: stand.key, kind: 'place', text: stand.title, x: at[0], y: at[1], stand, count: shown.length });
+      else out.unnamed++;
+      continue;
+    }
     const name = stand.places[0].name;
-    named.add(name);
     const anchor = COUNTRIES.find(([n]) => n === name);
     const [x, y] = anchor ? project(anchor[2], anchor[1]) : project(stand.lat, stand.lng);
     if (!near(x, y, 0)) continue;
     const text = (SHORT_NAME[name] ?? name).toLocaleUpperCase('tr');
-    const shown = stand.reports.filter(input.inView);
     const bar = Math.round(Math.min(compact ? 104 : 168, 26 + Math.sqrt(stand.reports.length) * 15));
     const w = Math.max(bar, measure(text, FONT.land, 1.9) + measure(String(shown.length), FONT.count) + 8) + 12;
-    const at = put(x, y, w, 44, COUNTRY_SPOTS, 1);
+    const at = put(x, y, w, 44, onOwnLand(name), 1);
     if (at) out.labels.push({ key: stand.key, kind: 'country', text, x: at[0], y: at[1], stand, count: shown.length, tally: tally(shown), bar });
     else out.unnamed++;
   }

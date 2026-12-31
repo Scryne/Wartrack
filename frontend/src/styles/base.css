@@ -9,6 +9,7 @@ html {
   overscroll-behavior: none;
 }
 body {
+  overflow-wrap: anywhere;
   margin: 0;
   background: var(--deep);
   color: var(--ink);

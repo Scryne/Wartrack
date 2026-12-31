@@ -51,10 +51,10 @@ function FeedCard({ article, query, now }: { article: Article; query: string; no
   const where = article.placeName ? (article.placePrecision === 'country' ? `${article.placeName} geneli` : article.placeName) : null;
   const headline = safeHref ? (
     <a href={safeHref} target="_blank" rel="noopener noreferrer">
-      {mark(article.title)}
+      {mark(article.title || 'Başlıksız haber')}
     </a>
   ) : (
-    mark(article.title)
+    mark(article.title || 'Başlıksız haber')
   );
 
   return (

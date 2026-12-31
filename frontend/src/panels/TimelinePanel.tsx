@@ -221,7 +221,9 @@ function TimelinePanel() {
               </b>{' '}
               {marked ? countText(marked) : ''}
             </>
-          ) : loaded && reports.length === 0 ? (
+          ) : !loaded && reports.length === 0 ? (
+            'Olaylar okunuyor…'
+          ) : reports.length === 0 ? (
             <>{filtered ? 'Süzgece uyan yok' : phone ? 'Haber yok' : 'Bu sürede haber yok'}</>
           ) : (
             <>

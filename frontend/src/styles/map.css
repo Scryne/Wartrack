@@ -184,7 +184,7 @@
 .bar-tools { height: 42px; padding: 0 3px; }
 .bar-clock { padding: 0 13px 0 7px; font-weight: 500; font-size: 15px; }
 @media (max-width: 1599px) { .bar-clock { display: none; } }
-@media (max-width: 1500px) { .bar-sources:not([data-broken='true']) { display: none; } }
+@media (min-width: 1400px) and (max-width: 1500px) { .bar-sources:not([data-broken="true"]) { display: none; } }
 .banner { position: absolute; top: 74px; left: 50%; transform: translateX(-50%); z-index: var(--z-pop); display: flex; align-items: center; gap: 12px; width: max-content; max-width: min(680px, calc(100vw - 32px)); padding: 10px 12px 10px 16px; border-radius: 16px; background: #7d0d24; color: #fff; box-shadow: var(--lift); }
 .banner .btn { background: #fff; color: #7d0d24; }
 

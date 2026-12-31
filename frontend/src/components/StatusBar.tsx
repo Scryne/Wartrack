@@ -5,7 +5,7 @@ import { THREAT_LABEL } from '../lib/threat';
 import { formatAgo, formatFull } from '../lib/time';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useConnectionStore } from '../stores/useConnectionStore';
-import { useEventStore } from '../stores/useEventStore';
+import { isLevelKnown, useEventStore } from '../stores/useEventStore';
 import { useFeedStore } from '../stores/useFeedStore';
 import { useOverlayStore } from '../stores/useOverlayStore';
 import { useSettingsStore } from '../stores/useSettingsStore';
@@ -83,6 +83,7 @@ function StatusBar() {
   // The server refused the stream for its key; say so instead of "no connection".
   const needsKey = !connected && problem === 'unauthorized';
   const level = useEventStore((s) => s.threatLevel);
+  const known = useEventStore(isLevelKnown);
   const matchArticle = useWatchlistStore((s) => s.matchArticle);
   const keywords = useWatchlistStore((s) => s.keywords);
   const watchCount = useFeedStore((s) => (keywords.length === 0 ? 0 : s.articles.filter((a) => matchArticle(a).length > 0).length));
@@ -116,7 +117,7 @@ function StatusBar() {
           </button>
         ) : null}
         <p className="bar-level" data-level={level} title={`Tehdit seviyesi ${level}/5`}>
-          {THREAT_LABEL[level]}
+          {known ? THREAT_LABEL[level] : ''}
         </p>
       </div>
 

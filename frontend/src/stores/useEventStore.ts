@@ -63,6 +63,8 @@ interface EventStoreState {
    * read 5 while the panel under it counted 0 critical events.
    */
   threat: ThreatAnalysis | null;
+  /** Nothing has come back yet and the last try failed: the level is unknown, not calm. */
+  threatFailed: boolean;
   loading: boolean;
   loaded: boolean;
   failed: boolean;
@@ -100,6 +102,7 @@ export const useEventStore = create<EventStoreState>((set, get) => ({
   selectedId: null,
   threatLevel: 1,
   threat: null,
+  threatFailed: false,
   loading: false,
   loaded: false,
   failed: false,
@@ -151,8 +154,9 @@ export const useEventStore = create<EventStoreState>((set, get) => ({
     try {
       const response = await expectOk(await apiFetch('/api/events/threat-analysis'));
       const threat = (await response.json()) as ThreatAnalysis;
-      set({ threat, threatLevel: threat.threatLevel });
+      set({ threat, threatLevel: threat.threatLevel, threatFailed: false });
     } catch {
+      set({ threatFailed: true });
       // Keep the last known analysis; the panel shows its timestamp, so a
       // stale reading is visible rather than silently replaced by a guess.
     }
@@ -205,3 +209,6 @@ export const useEventStore = create<EventStoreState>((set, get) => ({
 
   setThreatLevel: (threatLevel) => set({ threatLevel })
 }));
+
+/** 1 is also the value before anything arrives; only an analysis or a level pushed by the server counts as known. */
+export const isLevelKnown = (s: Pick<EventStoreState, 'threat' | 'threatLevel'>): boolean => s.threat !== null || s.threatLevel > 1;

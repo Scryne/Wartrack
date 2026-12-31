@@ -130,7 +130,7 @@ function FeedPanel() {
 
       <div className="pane-tools pane-sub">
         <p className="pane-count" role="status">
-          {showingSaved ? `${list.length} kayıtlı haber` : `${total.toLocaleString('tr-TR')} haber`}
+          {waiting && list.length === 0 ? 'Haberler okunuyor…' : error && list.length === 0 ? '' : showingSaved ? `${list.length} kayıtlı haber` : `${total.toLocaleString('tr-TR')} haber`}
         </p>
         {selectedSource && !showingSaved ? (
           <button type="button" className="chip" onClick={() => setSource(null)}>
@@ -150,7 +150,7 @@ function FeedPanel() {
       <div
         ref={listRef}
         className="pane-list"
-        role="feed"
+        role="region"
         aria-label="Haberler"
         aria-busy={waiting}
         onScroll={(e) => {

@@ -99,7 +99,7 @@ export function LevantLens({ places, theme, lines, hot, ranged, inView, alphaOf,
       <canvas ref={canvasRef} aria-hidden="true" />
       <PlaceMarks labels={placement.labels} {...marks} />
       <p className="lens-title">
-        Levant <b>{count}</b>
+        Levant {count > 0 ? <b>{count}</b> : null}
         {ranged ? <span className="sr-only"> seçili aralıkta</span> : null}
       </p>
       <button type="button" className="icon-btn lens-open" aria-label="Haritayı Levant’a yakınlaştır" title="Haritayı buraya yakınlaştır" onClick={() => useMapStore.getState().goTo({ kind: 'bounds', bounds: LEVANT })}>
