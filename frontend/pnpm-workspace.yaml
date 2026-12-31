@@ -7,6 +7,7 @@ allowBuilds:
 # Security floors for transitive dependencies (pnpm audit, 2026-12-30). ws is
 # the only one that is not build or test tooling.
 overrides:
+  js-yaml@4: ^4.3.3
   ws: ^8.23.0
   cross-spawn: ^7.1.1
   '@typescript-eslint/typescript-estree>minimatch': ^11.0.25

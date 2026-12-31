@@ -4,6 +4,12 @@
 > Bu dosyayı projeye koymana bile gerek yok — istersen sadece bir kez oku,
 > istersen `docs/` altına at.
 >
+> **2026-12-31 notu.** Bu rehber genel bir şablonun (v1.4) kurulumunu anlatır. Wartrack'te kurulum bitti ve
+> kökteki [`DESIGN.md`](DESIGN.md) artık yalnız bu ürüne ait, bölümleri numarasız bir belgedir. Aşağıdaki numaralar
+> şöyle okunur: Bölüm 4 → *Overview*; 5 → *Colors*, *Elevation & Depth*, *Shapes*; 6 → *Typography*; 7 → *Layout*;
+> 8 → *Components*; 10, 12 → *Motion & Micro-interaction*, *Voice & Content Strategy*; 13 → *Do's and Don'ts*;
+> 14, 15 → *Do's and Don'ts* içindeki "gözle bakılmadan bitmiş sayılmaz" maddesi. Ek C–G yeni belgede yok.
+>
 > Toplam kurulum süresi: ilk projede ~30 dk, sonrakilerde ~5 dk.
 > Bu dosya DESIGN.md v1.4 ile uyumludur (Ek C/D/E/F/G, z-index ölçeği ve
 > yeni bileşen spesifikasyonları dahil).

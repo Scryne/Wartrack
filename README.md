@@ -10,18 +10,20 @@ olaylara çevirir ve bunlardan **açıklanabilir** bir tehdit seviyesi hesaplar:
 demez, bu seviyeyi hangi ölçümün belirlediğini de yazar. Haberler yerel bir dil modeliyle Türkçe
 özetlenir; veri makineden çıkmaz.
 
-![Pano: durum cümlesi, haberler, harita ve olay şeridi](docs/screenshots/pano.webp)
+![Pano, önceki arayüz](docs/screenshots/pano.webp)
+
+*Arayüz 31 Aralık 2026'da baştan yapıldı; ekran görüntüleri önceki sürüme ait ve yenilenecek.*
 
 ## Ne yapar
 
 | | |
 |---|---|
 | **Kaynak toplama** | 15 RSS kaynağı (Al Jazeera, BBC, Guardian, Haaretz, Iran International, ISW…), her istekte SSRF denetimi, devre kesici, yeniden deneme ve süre sınırı. |
-| **Haritaya bağlama** | Yer adları sözlüğü haberi bölgedeki bir noktaya yerleştirir; aynı noktaya düşen haberler tek işarette sayıyla toplanır. Bölgeye bağlanamayan haberler akışta varsayılan olarak gizlenir. |
+| **Haritaya bağlama** | Yer adları sözlüğü haberi bölgedeki bir noktaya yerleştirir; aynı yere düşen haberler kabartma haritada tek yığında üst üste dizilir. Yalnız ülkesi bilinen haber nokta olarak gösterilmez. Bölgeye bağlanamayan haberler akışta varsayılan olarak gizlenir. |
 | **Olay ve tehdit** | Bölgeye ait haberlerden şiddet 3+ olaylar çıkarılır ve yayın zamanıyla tarihlenir. Tehdit seviyesi (1–5) son 1/24 saatin kritik olay sayısından, 6 saatlik eğilimden, coğrafi dağılımdan ve çok kaynaklı teyit kümelerinden hesaplanır; her etken gerekçesiyle döner. |
 | **Türkçe özet** | Her habere yerel modelle (Ollama, `gemma3:4b`) tek-iki cümlelik tarafsız özet. Dil denetiminden geçmeyen çıktı yazılmaz; model yoksa özet boş kalır, uydurma metinle doldurulmaz. |
 | **Durum özeti** | Son 6 saatin maddeleri modelden; "Kritik gelişme" ve "Trend" bölümleri ise ölçümden (en yüksek şiddetli olay, olay sayıları) gelir. Model kapalıyken aynı yapı sayımlardan kurulur. |
-| **Olay şeridi** | Son 24 saat, 2 ya da 7 günün olayları bölge bölge bir zaman ekseninde; seçilen aralık haritayı ve listeyi birlikte daraltır. |
+| **Zaman şeridi** | Son 24 saat, 2 ya da 7 gün; istenirse bölgelere ayrılır, haritada oynatılır. Seçilen aralık haritayı ve listeyi birlikte daraltır. |
 | **Operatör araçları** | Elle işaret ve çizim (dokunmayla da), açık ve koyu tema, nükleer tesis ve hava savunma menzili katmanları, izlenen kelimeler (Türkçe yazılan "Hürmüz" İngilizce "Hormuz"u da bulur), canlı yayın, Ctrl+K komut paleti, son 24 saatin Markdown durum raporu. |
 | **İşletme** | Çalışırken veritabanı yedeği (bütünlük denetimi + SHA-256), geri yükleme runbook'u, teşhis ekranı, paylaşılan anahtarla yazma yetkisi. |
 
@@ -54,7 +56,7 @@ Wartrack tek geliştirici tarafından yapay zekâ kodlama ajanlarıyla eşli ça
 Yöntem, ajanın hızını yazılı sözleşmeler ve ölçümle dengelemek üzerine kurulu:
 
 - **Arayüz ekrana bakılarak doğrulanır.** Her arayüz turu dört ekran genişliğinde ekran görüntüsüyle ölçülür.
-  Ön yüz şu an baştan tasarlanıyor; yön çalışması [`docs/tasarim-2026-12-31/`](docs/tasarim-2026-12-31/) altında.
+  Tasarım kuralları [`DESIGN.md`](DESIGN.md), yön çalışması [`docs/tasarim-2026-12-31/`](docs/tasarim-2026-12-31/) içinde.
 - **Model seçimi ölçümle.** Yerel özet modeli gerçek haberler üzerinde kıyaslanarak seçildi:
   `llama3.2:3b` Türkçe özete İngilizce ve Çince sözcük karıştırdı, `gemma3:4b` temiz Türkçe ve ~2 sn.
 - **Hesap kodun, metin modelin işi.** Tehdit seviyesi, kritik gelişme ve trend deterministik

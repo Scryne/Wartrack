@@ -1,16 +1,24 @@
 # DURUM — Wartrack
 
-> Envanter, sertifika değil. Son ölçüm: 2026-12-30.
+> Envanter, sertifika değil. Son ölçüm: 2026-12-31.
 
 **Tek cümle:** Uçtan uca çalışıyor. 15 kaynaktan haber toplanıyor, bölgeye bağlanıp olaya çevriliyor,
 tehdit seviyesi gerekçesiyle hesaplanıyor, haberler yerel modelle Türkçe özetleniyor ve durum özeti
-üretiliyor; testler, lint, tip denetimi ve Lighthouse (erişilebilirlik 100) yeşil.
+üretiliyor; testler, lint, tip denetimi ve axe-core yeşil.
+
+## Ön yüz sıfırdan (2026-12-31)
+
+- **Yeni arayüz:** kabartma harita, her yerde haberlerin üst üste yığıldığı karotlar, tek konsol, okuma kâğıdı. Kurallar
+  [`DESIGN.md`](DESIGN.md). Eski 20 işlevin hepsi taşındı ve çalışan uygulamada denendi.
+- **Haber yeri düzeltildi:** kişi adları ve demeç veren ülkeler artık olayın yeri sayılmıyor (`12522b6`).
+- **Ölçüm:** arka uç 374, ön yüz 126 test; axe-core 40 durumda 0; `pnpm audit` 0; LCP 1,4 sn, CLS 0,02 (1440).
+- **Bekleyen:** README ekran görüntüleri önceki arayüze ait; yeni kareler onaydan sonra konacak.
+- Ayrıntı: [`docs/denetim-2026-12-30.md`](docs/denetim-2026-12-30.md), ikinci tur.
 
 ## Tam denetim ve yeni arayüz (2026-12-30)
 
 - **Arayüz baştan tasarlandı** (harita masası, olay şeridi, açık ve koyu tema, telefon düzeni). Var olan 20 özellik
-  tek tek doğrulandı. Bu tasarım 2026-12-31'de bırakıldı; yeni yön çalışması:
-  [`docs/tasarim-2026-12-31/`](docs/tasarim-2026-12-31/). Eski tasarım belgeleri git geçmişinde.
+  tek tek doğrulandı. Bu tasarım 2026-12-31'de bırakıldı.
 - **51 bulgu kapandı** (arka uç 30, ön yüz 21): [`docs/denetim-2026-12-30.md`](docs/denetim-2026-12-30.md).
   En önemlileri: `nuclear` geçen her haber en ağır olay sayılıyordu; kaydedilen haberler 7 günde siliniyordu; tek
   kaynaklı küme "doğrulanmış" görünüyordu; kopmadan sonra pano eski veride kalıyordu; seviye artış sesi hiç çalmıyordu.

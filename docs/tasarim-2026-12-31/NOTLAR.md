@@ -2,7 +2,7 @@
 
 `index.html` tarayıcıda doğrudan açılır. Tuşlar: 1, 2, 3 yön değiştirir, R baştan yükler. Tek yön: `a-kabartma.html`,
 `b-es-yogunluk.html`, `c-nobet.html`; sona `?veri=seyrek` sakin günü, `?yer=hurmuz` açık dosyayı gösterir. Üretim koduna
-bağlı değildir; yön kilitlenince bu klasör silinebilir.
+bağlı değildir; yön A olarak kilitlendi.
 
 | Yön | Fikir | İmza | Bedeli |
 |---|---|---|---|

@@ -116,3 +116,4 @@
   .desk-tabs button:hover { color: var(--ink); }
   .wire .icon-btn:hover { background: var(--deep-2) !important; }
 }
+.wire-wait { height: 117px; }

@@ -103,7 +103,7 @@ function Dashboard() {
     <div className="app" data-view={mobileView} data-page={page}>
       <main className="stage">
         <ErrorBoundary name="Harita">
-          <Suspense fallback={<div className="map-loading" role="status" aria-label="Harita yükleniyor" />}>
+          <Suspense fallback={<div className="map map-loading" role="status" aria-label="Harita yükleniyor" />}>
             <MapPanel />
           </Suspense>
         </ErrorBoundary>

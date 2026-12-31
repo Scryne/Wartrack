@@ -149,16 +149,17 @@ export function PlaceLayer({ lines }: { lines: Lines | null }) {
   }, [map]);
 
   // An event picked in the list is lit where it stands; the map only moves when that is off screen.
+  const latest = useRef(reports);
+  latest.current = reports;
   useEffect(() => {
-    const report = selectedEvent === null ? undefined : reports.find((r) => r.eventId === selectedEvent);
+    const report = selectedEvent === null ? undefined : latest.current.find((r) => r.eventId === selectedEvent);
     if (!report || report.lat === null || report.lng === null) return;
     const at = map.latLngToContainerPoint([report.lat, report.lng]);
     const covered = obstacles(map).some(([x0, y0, x1, y1]) => at.x > x0 && at.x < x1 && at.y > y0 && at.y < y1);
     const { x: width, y: height } = map.getSize();
     if (covered || at.x < 0 || at.y < 0 || at.x > width || at.y > height) goTo({ kind: 'point', lat: report.lat, lng: report.lng, eventId: selectedEvent ?? undefined, wide: report.precision === 'country' });
     // Only a new selection moves the camera, not the news arriving meanwhile.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedEvent]);
+  }, [map, goTo, selectedEvent]);
 
   const hot = useMemo(() => keyOf(reports, hoveredArticleId, selectedEvent), [reports, hoveredArticleId, selectedEvent]);
   const watched = useMemo(() => {

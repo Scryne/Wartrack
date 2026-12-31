@@ -11,7 +11,8 @@ function PlaceChips() {
     .map((place) => ({ place, shown: place.reports.filter(inRange) }))
     .filter((r) => r.shown.length > 0)
     .sort((a, b) => b.place.level - a.place.level || b.shown.length - a.shown.length);
-  if (rows.length === 0) return null;
+  // The rail keeps its height while empty, so the map above does not jump when news arrives.
+  if (rows.length === 0) return <div className="chips-rail" />;
   return (
     <ul className="chips-rail" data-obstacle aria-label="Haberi olan yerler">
       {rows.map(({ place, shown }) => (

@@ -197,7 +197,7 @@ function FeedPanel() {
           </div>
         ) : null}
 
-        {activeTab === 'all' && !searchQuery && list.length > 0 ? <SummaryTicker /> : null}
+        {activeTab === 'all' && !searchQuery && list.length > 0 ? <SummaryTicker expected={list.some((a) => Boolean(a.aiSummary))} /> : null}
 
         {list.map((article, i) => (
           <Fragment key={article.id}>

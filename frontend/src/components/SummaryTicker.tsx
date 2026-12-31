@@ -18,10 +18,11 @@ const POLL_MS = 60_000;
  * The latest Turkish summaries, one at a time like a wire desk. The scrolling
  * strip this replaces could not be read faster or slower than it moved.
  */
-function SummaryTicker() {
+function SummaryTicker({ expected = false }: { /** The list already carries summaries, so keep the box's place while they load. */ expected?: boolean }) {
   const [items, setItems] = useState<WireSummary[]>([]);
   const [index, setIndex] = useState(0);
   const [failed, setFailed] = useState(false);
+  const [answered, setAnswered] = useState(false);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const [paused, setPaused] = useState(reducedMotion);
   const held = useRef(false);
@@ -36,6 +37,7 @@ function SummaryTicker() {
           .filter((item) => item.aiSummary.length > 0 && !hasDisallowedScript(item.aiSummary))
       );
       setFailed(false);
+      setAnswered(true);
     } catch {
       setFailed(true);
     }
@@ -62,7 +64,7 @@ function SummaryTicker() {
   const current = items.length > 0 ? items[index % items.length] : undefined;
 
   // Nothing to read yet is not worth a box at the top of the list.
-  if (!current && !failed) return null;
+  if (!current && !failed) return expected && !answered ? <div className="wire wire-wait" aria-hidden="true" /> : null;
 
   return (
     <aside

@@ -32,14 +32,14 @@
   .slab-tip { max-width: 210px; }
 
   .console { position: relative; inset: auto; display: block; filter: none; border-radius: 20px 20px 0 0; background: var(--deep); box-shadow: 0 -14px 30px -14px rgb(0 0 0 / 0.55); }
-  .chips-rail { display: flex; gap: 6px; padding: 12px 14px 2px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .chips-rail { display: flex; gap: 6px; min-height: 62px; padding: 12px 14px 2px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
   .chips-rail li { flex: none; }
   .chips-rail button { display: grid; gap: 4px; min-width: 74px; height: 48px; padding: 7px 12px 6px; border-radius: 13px; background: var(--deep-2); font-weight: 700; font-size: 15px; line-height: 1; white-space: nowrap; }
   .chips-rail b { font-weight: 500; color: var(--deep-ink-2); }
   .chips-rail .tally { --news: #8fb6c4; --event: #f0b437; --critical: #ee7038; --grave: #ea4d69; }
   /* Harita önce gelir: seviye ile özet düğmesi tek satır, sayılar küçük. */
   .situation { width: auto; padding: 10px 16px 0; border-radius: 0; background: none; display: grid; grid-template-columns: 1fr auto; align-items: center; }
-  .situation > h2 { grid-column: 1 / -1; margin: 6px 0 7px; font-size: 22px; text-wrap: pretty; }
+  .situation > h2 { grid-column: 1 / -1; min-height: 2.3em; margin: 6px 0 7px; font-size: 22px; text-wrap: pretty; }
   .situation-stale { grid-column: 1 / -1; margin: 0 0 8px; }
   .scale { grid-area: 1 / 1; height: 26px; }
   .scale i { width: 16px; }
