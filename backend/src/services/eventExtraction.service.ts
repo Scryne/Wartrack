@@ -1,6 +1,7 @@
 import db from "../db";
 import { sqliteIsoNow } from "../lib/time";
 import { EVENT_SEVERITY, detectSeverity, eventTypeFor } from "../lib/severity";
+import { withPlace } from "../lib/geoExtract";
 import { THEATRE_SQL } from "./relevance.service";
 
 export interface Emitter {
@@ -75,7 +76,7 @@ export function autoExtractEvents(io?: Emitter): number {
         lng: article.lng ?? null,
         createdAt: eventTimeFromPubDate(article.pubDate)
       });
-      if (result.changes > 0) inserted.push(eventByIdStmt.get(result.lastInsertRowid));
+      if (result.changes > 0) inserted.push(withPlace(eventByIdStmt.get(result.lastInsertRowid)));
     }
   })();
 

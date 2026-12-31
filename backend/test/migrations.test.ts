@@ -322,6 +322,36 @@ describe("foreign keys (D18)", () => {
   });
 });
 
+describe("migration 10 resettles stories the old gazetteer misplaced", () => {
+  it("moves the story and its event, keeps hand-entered events, drops events of stories with no place", async () => {
+    const { runMigrations } = await import("../src/db/migrate");
+    const db = new Database(":memory:");
+    runMigrations(db);
+    db.prepare("DELETE FROM schema_migrations WHERE version = 10").run();
+    const article = db.prepare("INSERT INTO articles (id, guid, title, description, link, lat, lng) VALUES (?, ?, ?, ?, 'https://e.test', ?, ?)");
+    const event = db.prepare("INSERT INTO events (articleId, type, title, severity, lat, lng) VALUES (?, 'strike', ?, '4', ?, ?)");
+    article.run(1, "a", "Explosions in Hormuz as Trump says Iran wants to talk", "Mediators arrive in Tehran", 35.6892, 51.389);
+    article.run(2, "b", "Israeli flags burned in Lyon", "", 31.0461, 34.8516);
+    article.run(3, "c", "Drone strike near Hodeidah port", "", 14.7978, 42.9545);
+    event.run(1, "Explosions in Hormuz", 35.6892, 51.389);
+    event.run(2, "Israeli flags burned in Lyon", 31.0461, 34.8516);
+    event.run(null, "Entered by hand", 35.6892, 51.389);
+
+    runMigrations(db);
+
+    expect(db.prepare("SELECT lat, lng FROM articles ORDER BY id").all()).toEqual([
+      { lat: 26.5, lng: 56.25 },
+      { lat: null, lng: null },
+      { lat: 14.7978, lng: 42.9545 }
+    ]);
+    expect(db.prepare("SELECT title, lat FROM events ORDER BY id").all()).toEqual([
+      { title: "Explosions in Hormuz", lat: 26.5 },
+      { title: "Entered by hand", lat: 35.6892 }
+    ]);
+    db.close();
+  });
+});
+
 describe("time helpers", () => {
   it("sqliteIsoNow rejects modifiers it did not author", () => {
     expect(() => sqliteIsoNow("-6 hours")).not.toThrow();

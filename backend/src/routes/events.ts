@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import db from "../db";
 import { sqliteIsoNow, startOfIstanbulDay } from "../lib/time";
+import { withPlace } from "../lib/geoExtract";
 import { detectSeverity } from "../lib/severity";
 import { autoExtractEvents, eventTimeFromPubDate } from "../services/eventExtraction.service";
 import { clusterRecentEvents } from "../services/corroboration.service";
@@ -159,7 +160,7 @@ router.get("/", (req: Request, res: Response) => {
       .prepare(`SELECT COUNT(*) as total FROM events ${where}`)
       .get(params) as { total: number };
 
-    res.json({ data: rows, total: totalRow.total, limit, offset });
+    res.json({ data: rows.map(withPlace), total: totalRow.total, limit, offset });
   } catch (err) {
     if (err instanceof QueryParamError) {
       res.status(400).json({ message: err.message });
@@ -185,9 +186,9 @@ router.post("/", (req: Request, res: Response) => {
       ...validation.data,
     });
 
-    const inserted = db
-      .prepare("SELECT * FROM events WHERE id = ?")
-      .get(result.lastInsertRowid);
+    const inserted = withPlace(
+      db.prepare("SELECT * FROM events WHERE id = ?").get(result.lastInsertRowid)
+    );
 
     // Emit via socket
     const io = req.app.get("io");

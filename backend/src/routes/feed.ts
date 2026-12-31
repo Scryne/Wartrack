@@ -39,13 +39,16 @@ router.get('/', (req, res) => {
   }
 });
 
-/** More than the map can usefully show; clients group what shares a place. */
+/** Default size of the map's story set; a client that lays marks out itself may ask for more. */
 const MAP_PIN_LIMIT = 60;
 
-router.get('/map-pins', (_req, res) => {
+router.get('/map-pins', (req, res) => {
   try {
-    res.json(getMapArticles(MAP_PIN_LIMIT));
+    res.json(getMapArticles(optionalInt(req.query.limit, 'limit', { fallback: MAP_PIN_LIMIT, min: 1, max: 500 })));
   } catch (err) {
+    if (err instanceof QueryParamError) {
+      return res.status(400).json({ message: err.message });
+    }
     console.error('[RSS] GET /api/feed/map-pins error:', err);
     res.status(500).json({ message: 'Map pins could not be retrieved.' });
   }

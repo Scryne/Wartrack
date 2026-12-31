@@ -1,6 +1,6 @@
 import RssParser from 'rss-parser';
 import db from '../db';
-import { extractGeoFromText } from '../lib/geoExtract';
+import { describePlace, extractGeoFromText } from '../lib/geoExtract';
 import { computeReliability } from './reliability.service';
 import { validateTurkishOutput } from '../lib/languageGuard';
 import { toIsoOrNull } from '../lib/time';
@@ -224,7 +224,7 @@ async function fetchSingleSource(source: RssSource): Promise<Article[]> {
     const pubDate = parsedPubDate < nowIso ? parsedPubDate : nowIso;
     const title = htmlToText(item.title ?? '', 300) || '(başlıksız)';
     const description = dropByline(htmlToText(item.contentSnippet || item.content || ''), title);
-    const coords = extractGeoFromText(`${title} ${description}`);
+    const coords = extractGeoFromText(title, description);
 
     return {
       guid,
@@ -496,6 +496,7 @@ function presentArticle(row: ArticleRow, corroboration: Map<number, number>) {
     ...article,
     aiSummary: row.aiSummary && validateTurkishOutput(row.aiSummary).valid ? row.aiSummary : undefined,
     inTheatre,
+    ...describePlace(row),
     // The same reading the event log uses. The client kept its own list of
     // words and marked "ceasefire" critical because it contains "fire".
     severity: inTheatre ? detectSeverity(row.title, row.description) : null,

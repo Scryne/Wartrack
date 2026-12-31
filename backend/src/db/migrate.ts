@@ -1,4 +1,5 @@
 import type { Database } from "better-sqlite3";
+import { extractGeoFromText } from "../lib/geoExtract";
 import { sqliteIsoNow, sqliteToIso } from "../lib/time";
 
 /**
@@ -385,6 +386,35 @@ const MIGRATIONS: Migration[] = [
       // minute for its whole life, four model calls at a time, and twenty such
       // articles filled the batch and starved the rest.
       database.exec("ALTER TABLE articles ADD COLUMN summaryAttempts INTEGER NOT NULL DEFAULT 0");
+    }
+  },
+
+  {
+    version: 10,
+    name: "resettle_misplaced_articles",
+    up: (database) => {
+      // The gazetteer took any place word anywhere in a story: "Yair Golan" was
+      // on the Golan Heights, "Explosions in Hormuz" in Tehran. Stored stories
+      // are resolved again, and the event made from a story follows it. Events
+      // entered by hand (no articleId) keep the point they were given.
+      const rows = database.prepare("SELECT id, title, description, lat, lng FROM articles").all() as {
+        id: number;
+        title: string;
+        description: string | null;
+        lat: number | null;
+        lng: number | null;
+      }[];
+      const moveArticle = database.prepare("UPDATE articles SET lat = ?, lng = ? WHERE id = ?");
+      const moveEvent = database.prepare("UPDATE events SET lat = ?, lng = ? WHERE articleId = ?");
+      const dropEvent = database.prepare("DELETE FROM events WHERE articleId = ?");
+      for (const row of rows) {
+        const [lat, lng] = extractGeoFromText(row.title, row.description ?? "") ?? [null, null];
+        if (lat === row.lat && lng === row.lng) continue;
+        moveArticle.run(lat, lng, row.id);
+        // Only stories placed in the theatre become events.
+        if (lat === null) dropEvent.run(row.id);
+        else moveEvent.run(lat, lng, row.id);
+      }
     }
   }
 ];
