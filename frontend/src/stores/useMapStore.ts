@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { Box } from '../panels/mapPanel/placement';
 import type { Article, NewsPin, Pin } from '../types';
 import { WORKSPACES } from '../data/workspaces';
 import { apiFetch } from '../lib/api';
@@ -53,6 +54,9 @@ interface MapStoreState {
   closePinForm: () => void;
   setActiveWorkspace: (workspaceId: string) => void;
   goTo: (target: MapTarget) => void;
+  /** Boxes on screen that a flag must not cover. */
+  taken: Box[];
+  setTaken: (taken: Box[]) => void;
   toggleLegendFilter: (key: string) => void;
   clearLegendFilters: () => void;
   setHoveredLegendKey: (key: string | null) => void;
@@ -171,6 +175,8 @@ export const useMapStore = create<MapStoreState>((set, get) => ({
     if (ws) set({ activeWorkspace: workspaceId, place: null, target: { kind: 'bounds', bounds: ws.bounds } });
   },
   goTo: (target) => set({ target }),
+  taken: [],
+  setTaken: (taken) => set({ taken }),
 
   toggleLegendFilter: (key) =>
     set((state) => ({

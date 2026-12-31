@@ -15,6 +15,7 @@
 .is-close .relief, .is-close .lines { visibility: hidden; }
 [data-theme='light'] .tile-base { filter: sepia(0.32) saturate(1.15); }
 .leaflet-places-pane { z-index: 590; }
+.leaflet-flags-pane { z-index: 585; }
 .leaflet-grab { cursor: grab; }
 .leaflet-dragging .leaflet-grab { cursor: grabbing; }
 .map-canvas.is-over { cursor: pointer; }
@@ -85,9 +86,10 @@
 
 /* Elle konan işaret, tesis, menzil, yoğunluk, çizim */
 .mk { background: none; border: 0; }
-.mk-flag { position: absolute; left: 13px; bottom: 1px; display: grid; place-items: center; width: 26px; height: 22px; border-radius: 2px 7px 7px 2px; background: var(--deep); color: #fff; box-shadow: var(--lift-s); font: 700 13px/1 var(--face); transform: translateY(-11px); }
-.mk-flag::before { content: ''; position: absolute; left: -2px; top: -1px; width: 2.5px; height: 34px; border-radius: 2px; background: var(--deep); }
-[data-theme='dark'] .mk-flag, [data-theme='dark'] .mk-flag::before { background: #dbe8ea; color: #0c2a37; }
+.mk-flag { position: absolute; left: 1px; top: 22px; display: grid; place-items: center; width: 26px; height: 22px; border-radius: 4px 7px 7px 4px; background: var(--deep); color: #fff; box-shadow: var(--lift-s); font: 700 13px/1 var(--face); transform: translate(var(--dx, 14px), var(--dy, -22px)); }
+.mk-pole { position: absolute; left: 12.75px; bottom: 1px; width: 2.5px; height: var(--pole, 33px); border-radius: 2px; background: var(--deep); transform-origin: 50% 100%; transform: rotate(var(--lean, 0rad)); }
+.mk-pole::after { content: ''; position: absolute; left: -2.25px; bottom: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--deep); box-shadow: 0 0 0 1.5px var(--paper); }
+[data-theme='dark'] .mk-flag, [data-theme='dark'] .mk-pole, [data-theme='dark'] .mk-pole::after { background: #dbe8ea; color: #0c2a37; }
 .mk-draft { position: absolute; inset: 4px; border-radius: 50%; border: 3px solid var(--paper); background: var(--pick); box-shadow: var(--lift-s); }
 .mk-site { position: absolute; left: 7px; top: 7px; width: 13px; height: 13px; transform: rotate(45deg); background: var(--paper); border: 3px solid var(--pick); box-shadow: var(--lift-s); }
 .mk-site[data-country='israel'] { border-radius: 50%; }

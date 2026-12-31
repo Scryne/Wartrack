@@ -17,12 +17,16 @@
         if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
         document.documentElement.dataset.theme = t;
         document.querySelector('meta[name="theme-color"]').content = t === "dark" ? "#0a1d27" : "#d5d6c4";
-        // The relief is the largest paint; ask for the right one before the map mounts.
-        var l = document.createElement("link");
-        l.rel = "preload";
-        l.as = "image";
-        l.href = "/harita/" + (t === "dark" ? "gece" : "gunduz") + (matchMedia("(max-width: 859px)").matches ? "-kucuk" : "") + ".webp";
-        document.head.appendChild(l);
+        // The reliefs are the largest paint; ask for the light one, and for the lens where it shows (PlaceLayer), before the map mounts.
+        var names = [(t === "dark" ? "gece" : "gunduz") + "-on"];
+        if (matchMedia("(min-width: 1180px) and (min-height: 760px)").matches) names.push("levant-" + (t === "dark" ? "gece" : "gunduz"));
+        names.forEach(function (name) {
+          var l = document.createElement("link");
+          l.rel = "preload";
+          l.as = "image";
+          l.href = "/harita/" + name + ".webp";
+          document.head.appendChild(l);
+        });
       })();
     </script>
   </head>

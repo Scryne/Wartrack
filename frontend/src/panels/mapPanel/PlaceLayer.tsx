@@ -94,7 +94,7 @@ export function PlaceLayer({ lines }: { lines: Lines | null }) {
   const map = useMap();
   const theme = useThemeStore((s) => s.theme);
   const { now, reports, places, range, inRange } = useReports();
-  const { place: selected, hoveredArticleId, hoveredLegendKey, openPlace, goTo, setLitCountry } = useMapStore();
+  const { place: selected, hoveredArticleId, hoveredLegendKey, openPlace, goTo, setLitCountry, setTaken } = useMapStore();
   const selectedEvent = useEventStore((s) => s.selectedId);
   const savedIds = useBookmarkStore((s) => s.ids);
   const keywords = useWatchlistStore((s) => s.keywords);
@@ -214,6 +214,9 @@ export function PlaceLayer({ lines }: { lines: Lines | null }) {
   }, [places, view]);
 
   const phone = view.size.x < 700;
+  // On the regional view a tall core at Tehran, four tenths down the map, would run up under the menu.
+  const headroom = Math.round((view.size.y - 16) * 0.405) - 102;
+  const limit = phone ? (view.k >= 30 ? 74 : Math.max(24, Math.min(50, headroom))) : 104;
   const placement = useMemo(() => {
     const blocked = obstacles(map);
     if (view.lens) blocked.push([view.frame[0] - 4, view.frame[1] - 4, view.frame[2] + 4, view.frame[3] + 4]);
@@ -221,18 +224,20 @@ export function PlaceLayer({ lines }: { lines: Lines | null }) {
       project: view.project,
       k: view.k,
       width: view.size.x,
-      height: view.size.y,
+      // On a phone the source line and the console's rounded edge take the last pixels.
+      height: view.size.y - (phone ? 38 : 0),
       places: main,
       obstacles: blocked,
       selected,
       inView: inRange,
       alphaOf,
       scale: phone ? 0.86 : Math.min(1.35, Math.max(1.12, view.k / 60)),
-      limit: phone ? 74 : 104,
+      limit,
       lettering: map.getZoom() < STREET_ZOOM,
       compact: phone
     });
-  }, [map, view, main, selected, inRange, alphaOf, phone]);
+  }, [map, view, main, selected, inRange, alphaOf, phone, limit]);
+  useEffect(() => setTaken(placement.taken), [setTaken, placement]);
 
   useLayoutEffect(() => {
     const node = canvasRef.current;

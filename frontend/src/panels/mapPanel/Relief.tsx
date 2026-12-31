@@ -46,16 +46,58 @@ export function light(root: Element | null, names: Array<string | null | undefin
   root?.querySelectorAll<SVGPathElement>('[data-land]').forEach((path) => path.toggleAttribute('data-lit', ids.has(path.dataset.land)));
 }
 
+/** The same relief at three widths, lightest first. */
+const STEPS = [
+  { width: 1800, suffix: '-on' },
+  { width: 2600, suffix: '-kucuk' },
+  { width: 5270, suffix: '' }
+];
+
+/** The first image wide enough for the size the relief has on screen. */
+export function reliefStep(width: number, ratio: number, count = STEPS.length): number {
+  const index = STEPS.findIndex((s) => s.width >= width * ratio * 0.95);
+  return Math.min(count - 1, index < 0 ? STEPS.length - 1 : index);
+}
+
 /** The project's own shaded relief, drawn for each theme, with borders above it. */
 export function Relief({ theme, lines, lit }: { theme: Theme; lines: Lines | null; lit: Array<string | null | undefined> }) {
   const map = useMap();
   const [svg, setSvg] = useState<SVGSVGElement | null>(null);
 
   useEffect(() => {
-    const small = window.matchMedia?.(PHONE).matches ? '-kucuk' : '';
-    const image = L.imageOverlay(`/harita/${theme === 'dark' ? 'gece' : 'gunduz'}${small}.webp`, RELIEF_BOUNDS, { className: 'relief', alt: '', zIndex: 1 }).addTo(map);
+    const name = `/harita/${theme === 'dark' ? 'gece' : 'gunduz'}`;
+    const steps = STEPS.slice(0, window.matchMedia?.(PHONE).matches ? 2 : 3);
+    const options = { className: 'relief', alt: '', zIndex: 1 };
+    // The lightest one stands at once (index.html preloads it); a sharper one replaces it when the zoom shows the difference.
+    let shown = L.imageOverlay(`${name}${steps[0].suffix}.webp`, RELIEF_BOUNDS, options).addTo(map);
+    let step = 0;
+    let gone = false;
+    const sharpen = () => {
+      const needed = reliefStep(map.latLngToLayerPoint([0, RELIEF_BOUNDS[1][1]]).x - map.latLngToLayerPoint([0, RELIEF_BOUNDS[0][1]]).x, window.devicePixelRatio || 1, steps.length);
+      if (needed <= step) return;
+      step = needed;
+      const image = new Image();
+      image.src = `${name}${steps[needed].suffix}.webp`;
+      image
+        .decode()
+        .then(() => {
+          if (gone || step !== needed) return;
+          const old = shown;
+          // Leaflet takes the element itself, already decoded; its types only know the address.
+          shown = L.imageOverlay(image as unknown as string, RELIEF_BOUNDS, options).addTo(map);
+          old.remove();
+        })
+        // Without the sharper relief the lighter one stays: softer, still a map.
+        .catch(() => undefined);
+    };
+    map.on('zoomend', sharpen);
+    // The camera takes its place in this same commit; measure after it.
+    const wait = requestAnimationFrame(sharpen);
     return () => {
-      image.remove();
+      gone = true;
+      cancelAnimationFrame(wait);
+      map.off('zoomend', sharpen);
+      shown.remove();
     };
   }, [map, theme]);
 

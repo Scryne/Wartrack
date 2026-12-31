@@ -39,6 +39,8 @@ export interface Placement {
   cores: PlacedCore[];
   labels: Label[];
   dots: Array<[number, number]>;
+  /** Everything already standing on the map: panels, cores and names. */
+  taken: Box[];
   /** Places on screen whose name found no room; the core is still drawn. */
   unnamed: number;
 }
@@ -134,12 +136,15 @@ const ROOM: Record<string, number> = { İran: 6, 'Suudi Arabistan': 6, Türkiye:
 export function place(input: PlacementInput): Placement {
   const { project, k, width, height, selected, scale, limit, compact } = input;
   const boxes: Box[] = [...input.obstacles];
-  const out: Placement = { cores: [], labels: [], dots: [], unnamed: 0 };
+  const out: Placement = { cores: [], labels: [], dots: [], taken: boxes, unnamed: 0 };
   const near = (x: number, y: number, m = 60) => x > -m && y > -m && x < width + m && y < height + m * 3;
 
   const put = (x: number, y: number, w: number, h: number, spots: Array<[number, number]>, pad = 3, centred = false): [number, number] | null => {
     for (const [dx, dy] of spots) {
-      const left = centred || dx === 0 ? x + dx - w / 2 : dx > 0 ? x + dx : x + dx - w;
+      const middle = centred || dx === 0;
+      let left = middle ? x + dx - w / 2 : dx > 0 ? x + dx : x + dx - w;
+      // Above or below its core a name may slide along the edge of the map, as long as it stays under it.
+      if (middle && !centred && x > 0 && x < width) left = Math.max(5 + pad, Math.min(width - 5 - pad - w, left));
       const box: Box = [left - pad, y + dy - h / 2 - 1, left + w + pad, y + dy + h / 2 + 1];
       if (box[0] < 4 || box[1] < 4 || box[2] > width - 4 || box[3] > height - 4 || boxes.some((b) => hits(box, b))) continue;
       boxes.push(box);
@@ -161,6 +166,11 @@ export function place(input: PlacementInput): Placement {
     const big = stand.key === selected;
     const slabs: Slab[] = stand.reports.map((r) => ({ key: r.key, level: r.level, alpha: input.alphaOf(r) }));
     const shape = shapeCore(slabs, big ? scale * 1.75 : scale, big ? Math.min(300, limit * 3) : limit);
+    // On a phone a core standing under the menu is only a stub; the chips below still list the place.
+    if (compact && !big && input.obstacles.some((b) => hits([x - 4, y - 6, x + 4, y], b))) {
+      out.unnamed++;
+      continue;
+    }
     out.cores.push({ stand, x, y, shape });
     boxes.push([x - shape.width / 2 - 1, y - shape.height, x + shape.width / 2 + 1, y + 5]);
   }

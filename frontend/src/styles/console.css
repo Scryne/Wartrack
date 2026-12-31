@@ -44,12 +44,12 @@
 .strip-head button:not(.strip-play) { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 14px; font-weight: 500; color: var(--deep-ink-2); }
 .strip-head button[aria-pressed='true'] { background: var(--deep-2); color: var(--deep-ink); }
 .strip-head .strip-clear { background: #fff; color: #123646 !important; }
-.strip-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 30px; margin-top: 4px; font-size: 14px; white-space: nowrap; }
-.strip-presets { margin-left: -10px; }
-.strip-presets button { height: 28px; padding: 0 10px; border-radius: 14px; color: var(--deep-ink-2); }
+.strip-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 30px; margin-top: 4px; font-size: 14px; white-space: nowrap; }
+.strip-presets { margin-left: -8px; }
+.strip-presets button { height: 28px; padding: 0 8px; border-radius: 14px; color: var(--deep-ink-2); }
 .strip-presets [aria-pressed='true'] { background: var(--deep-2); color: var(--deep-ink); }
-.strip-key { display: flex; gap: 13px; color: var(--deep-ink-2); }
-.strip-key li { display: flex; align-items: center; gap: 6px; }
+.strip-key { display: flex; gap: 10px; color: var(--deep-ink-2); }
+.strip-key li { display: flex; align-items: center; gap: 5px; }
 .strip-key li::before { content: ''; width: 10px; height: 10px; border-radius: 2px; background: #f0b437; }
 .strip-key [data-part='critical']::before { background: #ee7038; }
 .strip-key [data-part='grave']::before { background: #ea4d69; }
@@ -98,7 +98,7 @@
 .strip-tip[data-side='left'] p { transform: translateX(-100%); }
 
 @media (max-width: 1500px) { .strip-hint { display: none; } }
-@media (max-width: 1400px) { .strip-key [data-part="look"] { display: none; } }
+@media (max-width: 1430px) { .strip-key [data-part="look"] { display: none; } }
 @media (max-width: 1240px) { .strip-key { display: none; } }
 @media (hover: hover) and (pointer: fine) {
   .strip-presets button:hover { color: var(--deep-ink); }

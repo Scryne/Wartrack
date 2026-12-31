@@ -56,6 +56,19 @@ describe('map placement', () => {
     expect(labels.some((l) => l.count === 33)).toBe(true);
   });
 
+  it('keeps the heaviest name on screen when its core stands at the edge', () => {
+    const { labels } = place(input([at('Levant, 10 yer', 32, 30.6, 40)], { obstacles: [[60, 100, 1200, 315]], lettering: false, compact: true }));
+    const name = labels.find((l) => l.text.startsWith('Levant'));
+    expect(name?.x).toBeGreaterThanOrEqual(4);
+  });
+
+  it('draws no stub of a core under the menu on a phone', () => {
+    const places = [at('Ankara', 38, 32, 3), at('Riyad', 30, 40, 3)];
+    const menu: PlacementInput['obstacles'] = [[0, 0, 1200, 90]];
+    expect(place(input(places, { obstacles: menu, compact: true })).cores.map((c) => c.stand.title)).toEqual(['Riyad']);
+    expect(place(input(places, { obstacles: menu })).cores).toHaveLength(2);
+  });
+
   it('keeps names out of the panels', () => {
     const obstacles: PlacementInput['obstacles'] = [[0, 0, 1200, 380]];
     const { labels } = place(input(crowd, { obstacles }));

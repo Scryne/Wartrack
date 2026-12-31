@@ -79,7 +79,7 @@ function icon(html: string, size = HIT): L.DivIcon {
 
 /** The operator's own mark: a flag with the symbol of its type, or how many stand there. */
 export function pinIcon(group: Pin[]): L.DivIcon {
-  return L.divIcon({ html: `<span class="mk-flag">${group.length > 1 ? group.length : pinSymbol(group[0].category)}</span>`, className: 'mk', iconSize: [28, 34], iconAnchor: [14, 33], popupAnchor: [0, -28] });
+  return L.divIcon({ html: `<i class="mk-pole"></i><span class="mk-flag">${group.length > 1 ? group.length : pinSymbol(group[0].category)}</span>`, className: 'mk', iconSize: [28, 34], iconAnchor: [14, 33], popupAnchor: [0, -28] });
 }
 
 export function siteIcon(country: string): L.DivIcon {

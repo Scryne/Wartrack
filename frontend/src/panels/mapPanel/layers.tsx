@@ -13,6 +13,7 @@ import type { Pin } from '../../types';
 import { pointKey } from '../../lib/places';
 import { viewPadding } from './camera';
 import { inLevant, RELIEF_BOUNDS } from './geography';
+import { hang, hangFlags } from './flags';
 import { cluster, escapeHtml, groupByPoint, pinIcon, pinPopup, siteIcon, type Cluster } from './mapUtils';
 
 /** Sized to the map it opens on, and panned clear of the controls around it. */
@@ -88,12 +89,19 @@ function redraw(group: L.LayerGroup, build: () => L.Marker[]): L.Marker[] {
   return markers;
 }
 
+/** Under the cores and names, so a flag can never lie over them. */
+function flagPane(map: L.Map): string {
+  if (!map.getPane('flags')) map.createPane('flags');
+  return 'flags';
+}
+
 export function PinLayer() {
   const map = useMap();
   const group = useLayerGroup();
   const pins = useMapStore((s) => s.pins);
   const filters = useMapStore((s) => s.legendFilters);
   const hoveredKey = useMapStore((s) => s.hoveredLegendKey);
+  const taken = useMapStore((s) => s.taken);
   const markers = useRef<Array<{ marker: L.Marker; categories: Set<string> }>>([]);
   const zoom = useZoom();
 
@@ -102,7 +110,7 @@ export function PinLayer() {
     redraw(group, () =>
       cluster(filters.length > 0 ? pins.filter((p) => filters.includes(p.category)) : pins, (at) => map.project(at, zoom)).map((c) => {
         const label = c.items.length > 1 ? `${c.items.length} işaret` : `İşaret: ${c.items[0].title}`;
-        const marker = clusterMarker(map, c, { icon: pinIcon(c.items), title: label, alt: label, zIndexOffset: 3000 }, () => {
+        const marker = clusterMarker(map, c, { icon: pinIcon(c.items), title: label, alt: label, pane: flagPane(map) }, () => {
           const body = document.createElement('div');
           body.innerHTML = pinPopup(c.items);
           body.addEventListener('click', (e) => {
@@ -124,6 +132,13 @@ export function PinLayer() {
     );
     markers.current = drawn;
   }, [map, zoom, group, pins, filters]);
+
+  // Runs after every settled move: PlaceLayer publishes what it drew.
+  useEffect(() => {
+    const { x: width, y: height } = map.getSize();
+    const points = markers.current.map(({ marker }) => map.latLngToContainerPoint(marker.getLatLng())).map((p): [number, number] => [p.x, p.y]);
+    hangFlags(points, taken, width, height).forEach((spot, i) => hang(markers.current[i].marker.getElement(), spot));
+  }, [map, taken, pins, filters, zoom]);
 
   useEffect(() => {
     markers.current.forEach(({ marker, categories }) => marker.setOpacity(hoveredKey && !categories.has(hoveredKey) ? FADED : 1));
@@ -248,6 +263,7 @@ export function Viewport() {
   const map = useMap();
   const target = useMapStore((s) => s.target);
   const moved = useRef(false);
+  const opened = useRef(false);
 
   useMapEvents({
     dragstart: () => {
@@ -259,8 +275,12 @@ export function Viewport() {
     moved.current = false;
     // The relief ends somewhere; never zoom out past its edge.
     map.setMinZoom(map.getBoundsZoom(RELIEF_BOUNDS, true));
+    // The page opens where it belongs; a flight there would only delay the first full picture.
+    const first = !opened.current;
+    opened.current = true;
     if (target.kind === 'bounds') {
-      map.flyToBounds(target.bounds, { duration: FLIGHT, ...viewPadding(map) });
+      if (first) map.fitBounds(target.bounds, { animate: false, ...viewPadding(map) });
+      else map.flyToBounds(target.bounds, { duration: FLIGHT, ...viewPadding(map) });
       return;
     }
     const close = target.wide ? 6 : inLevant(target.lat, target.lng) ? 7.9 : 7;
