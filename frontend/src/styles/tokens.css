@@ -1,6 +1,6 @@
 /*
- * Every colour, size and duration in the interface. DESIGN.md, section 4A,
- * says why these; nothing outside this file writes a literal colour.
+ * Every colour, size and duration in the interface; nothing outside this
+ * file writes a literal colour.
  */
 :root {
   --font-ui: 'Archivo Variable', 'Segoe UI', system-ui, sans-serif;

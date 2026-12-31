@@ -9,7 +9,8 @@ tehdit seviyesi gerekçesiyle hesaplanıyor, haberler yerel modelle Türkçe öz
 ## Tam denetim ve yeni arayüz (2026-12-30)
 
 - **Arayüz baştan tasarlandı** (harita masası, olay şeridi, açık ve koyu tema, telefon düzeni). Var olan 20 özellik
-  tek tek doğrulandı. Yön: [`DESIGN.md`](DESIGN.md) 4A, gerekçe: [`design/decisions.md`](design/decisions.md).
+  tek tek doğrulandı. Bu tasarım 2026-12-31'de bırakıldı; yeni yön çalışması:
+  [`docs/tasarim-2026-12-31/`](docs/tasarim-2026-12-31/). Eski tasarım belgeleri git geçmişinde.
 - **51 bulgu kapandı** (arka uç 30, ön yüz 21): [`docs/denetim-2026-12-30.md`](docs/denetim-2026-12-30.md).
   En önemlileri: `nuclear` geçen her haber en ağır olay sayılıyordu; kaydedilen haberler 7 günde siliniyordu; tek
   kaynaklı küme "doğrulanmış" görünüyordu; kopmadan sonra pano eski veride kalıyordu; seviye artış sesi hiç çalmıyordu.
@@ -64,7 +65,7 @@ tarayıcı kimliğine bürünmez; ISW bu kimliği kabul etmiyorsa akış ancak k
 
 Arayüz: emoji ikonlar lucide'e, ham renkler token'a taşındı; `--accent` hiç tanımlı değildi (Kaydet
 düğmesi görünmüyordu); ayarlar erişilebilir diyalog oldu; boş/hata durumları ayrıldı; mobil düzen
-kaydırılabilir hale geldi. Kayıt: [`design/decisions.md`](design/decisions.md).
+kaydırılabilir hale geldi.
 
 ## 2026-10-31: konu süzgeci ve yer adları
 

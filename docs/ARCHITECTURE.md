@@ -36,6 +36,6 @@ graph TD
 
 ### 2.4 Situation Room Client (`frontend/src/`)
 - React 18 single-page application built with Vite and TypeScript.
-- Real-time map rendering via Leaflet with an event strip that filters map and list by time range; design language in `DESIGN.md` 4A.
+- Real-time map rendering via Leaflet with an event strip that filters map and list by time range.
 - Audio telemetry utilizing Web Audio API oscillators for tactical alert cues.
 - State management via Zustand stores (`useFeedStore`, `useMapStore`, `useEventStore`, `useSettingsStore`). After a reconnect every list is read again, since missed messages are not replayed.

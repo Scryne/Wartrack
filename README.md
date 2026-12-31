@@ -53,9 +53,8 @@ Güvenlik ayrıntısı [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md), yedek ve 
 Wartrack tek geliştirici tarafından yapay zekâ kodlama ajanlarıyla eşli çalışılarak geliştirildi.
 Yöntem, ajanın hızını yazılı sözleşmeler ve ölçümle dengelemek üzerine kurulu:
 
-- **Tasarım sözleşmesi.** [`DESIGN.md`](DESIGN.md) panonun tasarım dilini (bölüm 4A: kriz masası haritası), token
-  sistemini ve "anti-slop" yasaklarını tanımlar. Her arayüz turu dört ekran genişliğinde ekran
-  görüntüsüyle doğrulanır ve [`design/decisions.md`](design/decisions.md)'ye yazılır.
+- **Arayüz ekrana bakılarak doğrulanır.** Her arayüz turu dört ekran genişliğinde ekran görüntüsüyle ölçülür.
+  Ön yüz şu an baştan tasarlanıyor; yön çalışması [`docs/tasarim-2026-12-31/`](docs/tasarim-2026-12-31/) altında.
 - **Model seçimi ölçümle.** Yerel özet modeli gerçek haberler üzerinde kıyaslanarak seçildi:
   `llama3.2:3b` Türkçe özete İngilizce ve Çince sözcük karıştırdı, `gemma3:4b` temiz Türkçe ve ~2 sn.
 - **Hesap kodun, metin modelin işi.** Tehdit seviyesi, kritik gelişme ve trend deterministik
