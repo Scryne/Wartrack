@@ -73,4 +73,20 @@ describe('map placement', () => {
     const { labels } = place(input([syria], { k: 11, obstacles: [[x - 90, y - 50, x + 90, y + 50]] }));
     expect(labels.some((l) => l.count === 6)).toBe(false);
   });
+
+  it('keeps the middle of a country name over that country when it has to move', () => {
+    const iran = at('İran', 32, 54, 90, 'country');
+    const [x, y] = project(33.2, 55.4);
+    const { labels } = place(input([iran], { k: 15, obstacles: [[x - 10, y - 10, x + 10, y + 10]] }));
+    const label = labels.find((l) => l.count === 90);
+    expect(label).toBeDefined();
+    expect(Math.abs((label?.x ?? 0) + (label?.bar ?? 0) / 2 + 6 - x)).toBeLessThanOrEqual(15 * 6);
+  });
+
+  it('names forty reports on a country before one on a town in the same spot', () => {
+    const iran = at('İran', 33.2, 55.4, 40, 'country');
+    const town = at('Yezd', 33.2, 55.4, 1);
+    const { labels } = place(input([town, iran], { k: 9 }));
+    expect(labels.some((l) => l.kind === 'country')).toBe(true);
+  });
 });

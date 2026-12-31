@@ -122,7 +122,7 @@ export function standsOf(places: Place[], project: Project, selected: string | n
 const PLACE_SPOTS = (h: number, w: number): Array<[number, number]> => [
   [0, 17], [-w / 2 - 6, -6], [w / 2 + 6, -6], [-w / 2 - 6, -h / 2], [w / 2 + 6, -h / 2], [w / 2 + 6, 15], [-w / 2 - 6, 15], [0, -h - 16], [0, 40], [-w / 2 - 6, 38], [w / 2 + 6, 38]
 ];
-const COUNTRY_SPOTS: Array<[number, number]> = [[0, 0], [0, 34], [0, -34], [-46, 0], [46, 0], [0, 66], [0, -66], [-60, 40], [60, 40], [-60, -40], [60, -40], [-100, 0], [100, 0], [-70, 66], [70, 66], [-70, -66], [70, -66], [0, 100], [0, -100]];
+const COUNTRY_SPOTS: Array<[number, number]> = [[0, 0], [0, 17], [0, -17], [0, 34], [0, -34], [24, -17], [24, 17], [-24, -17], [-24, 17], [-46, 0], [46, 0], [0, 66], [0, -66], [-60, 40], [60, 40], [-60, -40], [60, -40], [-100, 0], [100, 0], [-70, 66], [70, 66], [-70, -66], [70, -66], [0, 100], [0, -100]];
 /** Degrees a name may move and still sit on its own land; wide countries have more room. */
 const ROOM: Record<string, number> = { İran: 6, 'Suudi Arabistan': 6, Türkiye: 4.5, Mısır: 4, Irak: 3.2, Yemen: 3.2 };
 
@@ -137,9 +137,9 @@ export function place(input: PlacementInput): Placement {
   const out: Placement = { cores: [], labels: [], dots: [], unnamed: 0 };
   const near = (x: number, y: number, m = 60) => x > -m && y > -m && x < width + m && y < height + m * 3;
 
-  const put = (x: number, y: number, w: number, h: number, spots: Array<[number, number]>, pad = 3): [number, number] | null => {
+  const put = (x: number, y: number, w: number, h: number, spots: Array<[number, number]>, pad = 3, centred = false): [number, number] | null => {
     for (const [dx, dy] of spots) {
-      const left = dx === 0 ? x - w / 2 : dx > 0 ? x + dx : x + dx - w;
+      const left = centred || dx === 0 ? x + dx - w / 2 : dx > 0 ? x + dx : x + dx - w;
       const box: Box = [left - pad, y + dy - h / 2 - 1, left + w + pad, y + dy + h / 2 + 1];
       if (box[0] < 4 || box[1] < 4 || box[2] > width - 4 || box[3] > height - 4 || boxes.some((b) => hits(box, b))) continue;
       boxes.push(box);
@@ -187,9 +187,14 @@ export function place(input: PlacementInput): Placement {
     const [x, y] = anchor ? project(anchor[2], anchor[1]) : project(stand.lat, stand.lng);
     if (!near(x, y, 0)) continue;
     const text = (SHORT_NAME[name] ?? name).toLocaleUpperCase('tr');
-    const bar = Math.round(Math.min(compact ? 104 : 168, 26 + Math.sqrt(stand.reports.length) * 15));
-    const w = Math.max(bar, measure(text, FONT.land, 1.9) + measure(String(shown.length), FONT.count) + 8) + 12;
-    const at = put(x, y, w, 44, onOwnLand(name), 1);
+    const letters = Math.ceil(measure(text, FONT.land, 1.9) + measure(String(shown.length), FONT.count) + 8);
+    let bar = Math.round(Math.min(compact ? 104 : 168, 26 + Math.sqrt(stand.reports.length) * 15));
+    let at = put(x, y, Math.max(bar, letters) + 12, 44, onOwnLand(name), 1, true);
+    if (!at && bar > letters) {
+      // A shorter bar beats no name at all.
+      bar = letters;
+      at = put(x, y, letters + 12, 44, onOwnLand(name), 1, true);
+    }
     if (at) out.labels.push({ key: stand.key, kind: 'country', text, x: at[0], y: at[1], stand, count: shown.length, tally: tally(shown), bar });
     else out.unnamed++;
   }

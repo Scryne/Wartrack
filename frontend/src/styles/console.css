@@ -2,7 +2,8 @@
 .console { position: absolute; left: var(--edge); right: calc(var(--sheet-w) + var(--edge) + 14px); bottom: 24px; z-index: var(--z-panel); display: flex; align-items: flex-end; color: var(--deep-ink); filter: drop-shadow(0 1px 1px rgb(16 40 50 / 0.2)) drop-shadow(0 14px 20px rgb(16 40 50 / 0.36)); pointer-events: none; }
 .console > * { pointer-events: auto; }
 .situation { width: var(--card-w); flex: none; padding: 20px 22px; border-radius: 20px 20px 0 20px; background: var(--deep); }
-.situation h2 { min-height: 2.14em; margin: 12px 0 14px; font: 800 30px/1.07 var(--face); letter-spacing: -0.012em; text-wrap: balance; }
+.situation[data-wait='true'] h2 { min-height: 2.14em; }
+.situation h2 { margin: 12px 0 14px; font: 800 30px/1.07 var(--face); letter-spacing: -0.012em; text-wrap: balance; }
 .scale { display: flex; align-items: flex-end; gap: 4px; }
 .scale i { width: 24px; height: 10px; border-radius: 3px; background: var(--deep-line); }
 .scale i:nth-child(2) { height: 14px; }

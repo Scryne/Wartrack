@@ -39,7 +39,7 @@
   .chips-rail .tally { --news: #8fb6c4; --event: #f0b437; --critical: #ee7038; --grave: #ea4d69; }
   /* Harita önce gelir: seviye ile özet düğmesi tek satır, sayılar küçük. */
   .situation { width: auto; padding: 10px 16px 0; border-radius: 0; background: none; display: grid; grid-template-columns: 1fr auto; align-items: center; }
-  .situation > h2 { grid-column: 1 / -1; min-height: 2.3em; margin: 6px 0 7px; font-size: 22px; text-wrap: pretty; }
+  .situation > h2 { grid-column: 1 / -1; margin: 6px 0 7px; font-size: 22px; text-wrap: pretty; }
   .situation-stale { grid-column: 1 / -1; margin: 0 0 8px; }
   .scale { grid-area: 1 / 1; height: 26px; }
   .scale i { width: 16px; }

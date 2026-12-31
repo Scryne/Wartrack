@@ -8,7 +8,8 @@ export interface Padding {
 /** What the panels leave free. Measured, because their width follows the window. */
 export function viewPadding(map: L.Map, point = false): Padding {
   const { x: width, y: height } = map.getSize();
-  if (width < 860) return { paddingTopLeft: [26, Math.min(164, Math.round(height * 0.34))], paddingBottomRight: [56, 44] };
+  // More headroom would ask for a zoom below the relief's edge, and the map would slide back up under the bar.
+  if (width < 860) return { paddingTopLeft: [26, Math.min(104, Math.round(height * 0.3))], paddingBottomRight: [56, 36] };
   const frame = map.getContainer().getBoundingClientRect();
   const box = (selector: string) => {
     const r = document.querySelector(selector)?.getBoundingClientRect();

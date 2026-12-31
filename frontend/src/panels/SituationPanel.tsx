@@ -37,7 +37,7 @@ function SituationPanel() {
   const metrics = threat?.metrics;
 
   return (
-    <section className="situation" data-obstacle data-level={known ? level : 0} aria-labelledby="situation-title">
+    <section className="situation" data-obstacle data-wait={!threat} data-level={known ? level : 0} aria-labelledby="situation-title">
       <div className="scale" role="img" aria-label={known ? `Tehdit seviyesi 5 üzerinden ${level}: ${THREAT_LABEL[level]}` : 'Tehdit seviyesi henüz bilinmiyor'}>
         {LEVELS.map((n) => (
           <i key={n} data-on={known && n <= level} data-current={known && n === level} />
