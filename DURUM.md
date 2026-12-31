@@ -11,8 +11,9 @@ tehdit seviyesi gerekçesiyle hesaplanıyor, haberler yerel modelle Türkçe öz
 - **Yeni arayüz:** kabartma harita, her yerde haberlerin üst üste yığıldığı karotlar, tek konsol, okuma kâğıdı. Kurallar
   [`DESIGN.md`](DESIGN.md). Eski 20 işlevin hepsi taşındı ve çalışan uygulamada denendi.
 - **Haber yeri düzeltildi:** kişi adları ve demeç veren ülkeler artık olayın yeri sayılmıyor (`12522b6`).
-- **Ölçüm:** arka uç 374, ön yüz 128 test; axe-core 40 durumda 0; `pnpm audit` 0; LCP 1,5 sn, CLS 0,06 (1440).
-- **Bekleyen:** README ekran görüntüleri önceki arayüze ait; yeni kareler onaydan sonra konacak.
+- **Ölçüm:** arka uç 388, ön yüz 135 test; axe-core 40 durumda 0; `pnpm audit` 0; 20 Mbit bağlantıda ekran 0,9 sn'de tamam (1440).
+- **Kritik olay kuralı:** bülten, fotoğraf dosyası ve geçmişi anlatan başlıklar kritik sayılmıyor; eski kayıtların puanı değişmedi.
+- **README kareleri** yeni arayüzden.
 - Ayrıntı: [`docs/denetim-2026-12-30.md`](docs/denetim-2026-12-30.md), ikinci tur.
 
 ## Tam denetim ve yeni arayüz (2026-12-30)

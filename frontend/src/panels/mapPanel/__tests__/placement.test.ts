@@ -62,11 +62,10 @@ describe('map placement', () => {
     expect(name?.x).toBeGreaterThanOrEqual(4);
   });
 
-  it('draws no stub of a core under the menu on a phone', () => {
-    const places = [at('Ankara', 38, 32, 3), at('Riyad', 30, 40, 3)];
-    const menu: PlacementInput['obstacles'] = [[0, 0, 1200, 90]];
-    expect(place(input(places, { obstacles: menu, compact: true })).cores.map((c) => c.stand.title)).toEqual(['Riyad']);
-    expect(place(input(places, { obstacles: menu })).cores).toHaveLength(2);
+  it('draws no stub of a core under the menu, but keeps one the console grazes', () => {
+    const places = [at('Ankara', 38, 32, 3), at('Taiz', 21, 44, 3)];
+    const obstacles: PlacementInput['obstacles'] = [[0, 0, 1200, 90], [0, 755, 1200, 800]];
+    expect(place(input(places, { obstacles })).cores.map((c) => c.stand.title)).toEqual(['Taiz']);
   });
 
   it('keeps names out of the panels', () => {

@@ -43,6 +43,7 @@ describe("severity measures what happened, not what is mentioned", () => {
     ["Morning update", "Here are key developments:\n*The IRGC said four tankers exploded in the Strait of Hormuz.\n*An Israeli air strike killed 24 people in Gaza."],
     ["A year of ongoing genocide and survival: Gaza 2026 in pictures", "Israel has continued its daily bombardment and killing in 2026."],
     ["Golden Dome is infeasible: how missile defence fails - analysis", "Nuclear missiles hit their target; 40 people were killed in the test case."],
+    ["2026 in review: Wars, elections and the year’s biggest stories", "From the US raid in Venezuela to its strike on Cuba, dozens killed."],
     ["Günün özeti", "Gazze'de hava saldırısı: 30 kişi öldü."]
   ])("a bulletin, picture story or analysis is not the event it retells: %s", (title, description) => {
     expect(detectSeverity(title, description)).toBeLessThan(4);

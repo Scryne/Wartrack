@@ -20,7 +20,7 @@
   .map-regions button { padding: 0 11px; font-size: 15px; }
   .map-tools { top: calc(56px + env(safe-area-inset-top, 0px)); right: 10px; padding: 2px; }
   .map-tools .icon-btn { width: 40px; height: 40px; }
-  .map-readout { left: 12px; bottom: 22px; font-size: 11.5px; }
+  .map-readout { left: 12px; bottom: 24px; max-width: 124px; font-size: 11.5px; line-height: 13px; }
   .map-coords, .map-canvas .leaflet-control-scale, .grat { display: none; }
   .legend-body { position: fixed; inset: auto 0 var(--tabbar) 0; width: auto; max-height: 72dvh; border-radius: 20px 20px 0 0; z-index: var(--z-top); }
   .draw { top: calc(102px + env(safe-area-inset-top, 0px)); left: 10px; right: 58px; transform: none; padding: 5px 6px 8px; }

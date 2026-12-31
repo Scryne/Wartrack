@@ -77,6 +77,7 @@ export function Relief({ theme, lines, lit }: { theme: Theme; lines: Lines | nul
       if (needed <= step) return;
       step = needed;
       const image = new Image();
+      image.alt = '';
       image.src = `${name}${steps[needed].suffix}.webp`;
       image
         .decode()

@@ -166,13 +166,14 @@ export function place(input: PlacementInput): Placement {
     const big = stand.key === selected;
     const slabs: Slab[] = stand.reports.map((r) => ({ key: r.key, level: r.level, alpha: input.alphaOf(r) }));
     const shape = shapeCore(slabs, big ? scale * 1.75 : scale, big ? Math.min(300, limit * 3) : limit);
-    // On a phone a core standing under the menu is only a stub; the chips below still list the place.
-    if (compact && !big && input.obstacles.some((b) => hits([x - 4, y - 6, x + 4, y], b))) {
+    // Standing under the menu at the top a core is only a stub behind it; the list of places still has it.
+    if (!big && input.obstacles.some((b) => b[1] < 80 && b[3] < height && hits([x - 4, y - 6, x + 4, y], b))) {
       out.unnamed++;
       continue;
     }
     out.cores.push({ stand, x, y, shape });
-    boxes.push([x - shape.width / 2 - 1, y - shape.height, x + shape.width / 2 + 1, y + 5]);
+    // The open core carries its day marks on the right.
+    boxes.push([x - shape.width / 2 - 1, y - shape.height, x + shape.width / 2 + (big && shape.columns.length === 1 ? 68 : 1), y + 5]);
   }
   // Painter's order: what stands further south is in front.
   out.cores.sort((a, b) => a.y - b.y);

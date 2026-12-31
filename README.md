@@ -10,9 +10,7 @@ olaylara çevirir ve bunlardan **açıklanabilir** bir tehdit seviyesi hesaplar:
 demez, bu seviyeyi hangi ölçümün belirlediğini de yazar. Haberler yerel bir dil modeliyle Türkçe
 özetlenir; veri makineden çıkmaz.
 
-![Pano, önceki arayüz](docs/screenshots/pano.webp)
-
-*Arayüz 31 Aralık 2026'da baştan yapıldı; ekran görüntüleri önceki sürüme ait ve yenilenecek.*
+![Pano: kabartma haritada haber yığınları, Levant yakın görünümü, zaman şeridi ve haber listesi](docs/screenshots/pano.webp)
 
 ## Ne yapar
 
@@ -107,11 +105,11 @@ video kimliklerinin zamanla eskimesi) ve ölçümler [`DURUM.md`](DURUM.md) içi
 
 | | |
 |---|---|
-| ![Durum özeti: model maddeleri, ölçülen kritik gelişme ve trend](docs/screenshots/durum-ozeti.webp) | ![Aynı noktaya düşen haberler tek işarette, listesiyle](docs/screenshots/harita-nokta.webp) |
-| ![Nükleer tesis ve hava savunma katmanları, lejant](docs/screenshots/harita-katmanlar.webp) | ![Koyu temada olay listesi ve haritadaki yeri](docs/screenshots/kritik-olaylar.webp) |
-| ![Sistem durumu ve yedek](docs/screenshots/sistem-yedek.webp) | ![Mobil görünüm](docs/screenshots/mobil.webp) |
+| ![Koyu temada olay listesi; seçilen olayın kaynakları açık](docs/screenshots/gece-olaylar.webp) | ![Yer dosyası: Gazze'nin haberleri, zaman çizgisi ve yığını](docs/screenshots/yer-dosyasi.webp) |
+| ![Nükleer tesis, hava savunma menzili ve haber yoğunluğu katmanları](docs/screenshots/katmanlar.webp) | <img src="docs/screenshots/mobil.webp" alt="Telefon düzeni: harita, yer çipleri ve konsol" width="260"> |
 
-Haberler ve olaylar gerçek kamuya açık kaynaklardan otomatik toplanmıştır; özetler yerel modelin çıktısıdır.
+Haberler ve olaylar 31 Aralık 2026'da kamuya açık kaynaklardan otomatik toplandı. Kareler alınırken yerel model kapalıydı,
+bu yüzden Türkçe özet görünmüyor.
 
 ---
 

@@ -65,7 +65,7 @@ const MOVEMENT = stem("movements?(?![\\p{L}])|deploy(?:s|ed|ment|ments)?(?![\\p{
  */
 const ROUNDUP = [
   word("(?:morning|midday|afternoon|evening|daily|nightly|weekly|weekend) (?:update|brief(?:ing)?|digest|bulletin|round-?up|wrap)"),
-  word("in (?:pictures|photos|numbers|charts|maps)|(?:day|week|month|year) in (?:review|photos|pictures)|photo (?:essay|gallery)|round-?up|recap|timeline|explain(?:ed|er)|things to know|key takeaways"),
+  word("in (?:pictures|photos|numbers|charts|maps)|(?:day|week|month|year|20\\d\\d) in (?:review|photos|pictures)|photo (?:essay|gallery)|round-?up|recap|timeline|explain(?:ed|er)|things to know|key takeaways"),
   word("(?:sabah|akşam|öğle|gün sonu|haftalık) (?:bülteni|özeti)|günün (?:özeti|fotoğrafları)|haftanın (?:özeti|fotoğrafları)|fotoğraflarla|(?:\\d+|beş|on) soruda|zaman çizelgesi"),
   /^(?:how|why|opinion|analysis|podcast)(?![\p{L}\p{N}])|[-–—|:]\s*(?:opinion|analysis|explainer|analiz|görüş)\s*$/iu
 ];
