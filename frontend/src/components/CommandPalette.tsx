@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CornerDownLeft, Search } from 'lucide-react';
 import { WORKSPACES } from '../data/workspaces';
 import { useDialog } from '../hooks/useDialog';
+import { PHONE } from '../hooks/useMediaQuery';
 import { playTacticalPulse } from '../lib/audio';
 import { fold } from '../lib/fold';
 import { copySitRep, downloadSitRep } from '../lib/sitrep';
@@ -26,6 +27,17 @@ interface Command {
 
 const toMap = () => useOverlayStore.getState().setMobileView('map');
 
+const showPlaces = () => {
+  useMapStore.getState().openPlace(null);
+  useOverlayStore.getState().setDeskTab('places');
+};
+
+const toggleMedia = () => {
+  const { mediaOpen, setMediaOpen, setMobileView } = useOverlayStore.getState();
+  setMediaOpen(!mediaOpen);
+  if (window.matchMedia(PHONE).matches) setMobileView('media');
+};
+
 const COMMANDS: Command[] = [
   { id: 'brief', group: 'Durum', label: 'Durum özetini aç', also: 'brief yapay zeka', run: () => useOverlayStore.getState().setBriefOpen(true) },
   { id: 'sitrep-download', group: 'Durum', label: 'Son 24 saatin durum raporunu indir', also: 'sitrep md dosya', run: () => void downloadSitRep() },
@@ -33,7 +45,7 @@ const COMMANDS: Command[] = [
   ...WORKSPACES.map((ws) => ({
     id: `ws-${ws.id}`,
     group: 'Harita',
-    label: `${ws.name} bölgesine git`,
+    label: ws.id === 'all' ? 'Tüm bölgeyi göster' : `${ws.name} bölgesine git`,
     also: 'harita',
     run: () => {
       toMap();
@@ -75,6 +87,8 @@ const COMMANDS: Command[] = [
       useFeedStore.getState().setTab('all');
     }
   },
+  { id: 'places', group: 'Haberler', label: 'Haberi olan yerleri listele', also: 'şehir ülke konum', run: () => showPlaces() },
+  { id: 'media', group: 'Haberler', label: 'Canlı yayını aç ya da kapat', also: 'televizyon youtube kanal', run: () => toggleMedia() },
   { id: 'scan', group: 'Haberler', label: 'Kaynakları şimdi tara', also: 'yenile refresh', run: () => void useFeedStore.getState().refresh() },
   { id: 'read', group: 'Haberler', label: 'Olayları okundu say', run: () => useEventStore.getState().markAllRead() },
   {

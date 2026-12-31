@@ -1,0 +1,215 @@
+import { placeTitle, tally, type Place, type Report, type Tally } from '../../lib/places';
+import { shapeCore, type CoreShape, type Slab } from './core';
+import { CITIES, COUNTRIES, SEAS, SHORT_NAME } from './geography';
+
+export type Box = [x0: number, y0: number, x1: number, y1: number];
+export type Project = (lat: number, lng: number) => [number, number];
+
+/** Several places too close to tell apart, standing as one core. */
+export interface Stand {
+  key: string;
+  title: string;
+  places: Place[];
+  lat: number;
+  lng: number;
+  precision: Place['precision'];
+  reports: Report[];
+}
+
+export interface PlacedCore {
+  stand: Stand;
+  x: number;
+  y: number;
+  shape: CoreShape;
+}
+
+export interface Label {
+  key: string;
+  kind: 'place' | 'country' | 'land' | 'sea' | 'city';
+  text: string;
+  x: number;
+  y: number;
+  stand?: Stand;
+  count?: number;
+  tally?: Tally;
+  bar?: number;
+}
+
+export interface Placement {
+  cores: PlacedCore[];
+  labels: Label[];
+  dots: Array<[number, number]>;
+  /** Places on screen whose name found no room; the core is still drawn. */
+  unnamed: number;
+}
+
+export interface PlacementInput {
+  project: Project;
+  /** Pixels per degree of longitude. */
+  k: number;
+  width: number;
+  height: number;
+  places: Place[];
+  obstacles: Box[];
+  /** Kept free of place names but not of map lettering. */
+  selected: string | null;
+  inView: (report: Report) => boolean;
+  alphaOf: (report: Report) => number;
+  scale: number;
+  limit: number;
+  /** Lettering of land, sea and cities without news. */
+  lettering: boolean;
+  compact?: boolean;
+}
+
+const canvas = typeof document === 'undefined' ? null : document.createElement('canvas');
+let context: CanvasRenderingContext2D | null | undefined;
+const widths = new Map<string, number>();
+
+/** Called when the web fonts arrive: everything measured before is wrong. */
+export function forgetWidths(): void {
+  widths.clear();
+}
+
+function measure(text: string, font: string, spacing = 0): number {
+  const id = `${font}|${text}`;
+  let width = widths.get(id);
+  if (width === undefined) {
+    context ??= canvas?.getContext('2d') ?? null;
+    if (context) context.font = font;
+    width = context?.measureText(text).width ?? text.length * 8;
+    widths.set(id, width);
+  }
+  return width + text.length * spacing;
+}
+
+const FACE = '"Alegreya Sans"';
+export const FONT = {
+  place: `700 15px ${FACE}`,
+  count: `500 15px ${FACE}`,
+  land: `700 13.5px ${FACE}`,
+  sea: 'italic 500 17px Alegreya',
+  city: `500 14px ${FACE}`
+};
+
+const hits = (a: Box, b: Box): boolean => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+
+const MERGE = 21;
+
+/** Merges point places whose cores would stand in each other. */
+export function standsOf(places: Place[], project: Project, selected: string | null): Stand[] {
+  const stands: Array<Stand & { at: [number, number] }> = [];
+  for (const place of places) {
+    const at = project(place.lat, place.lng);
+    const near =
+      place.precision === 'country' || place.key === selected
+        ? undefined
+        : stands.find((s) => s.precision !== 'country' && s.key !== selected && Math.hypot(s.at[0] - at[0], s.at[1] - at[1]) < MERGE);
+    if (near) near.places.push(place);
+    else stands.push({ key: place.key, title: '', places: [place], lat: place.lat, lng: place.lng, precision: place.precision, reports: place.reports, at });
+  }
+  return stands.map(({ at: _at, ...stand }) => {
+    const [first, ...rest] = stand.places;
+    if (rest.length === 0) return { ...stand, title: placeTitle(first) };
+    return {
+      ...stand,
+      title: rest.length === 1 ? `${first.name}, ${rest[0].name}` : `${first.name} ve ${rest.length} yer`,
+      reports: stand.places.flatMap((p) => p.reports).sort((a, b) => a.at - b.at)
+    };
+  });
+}
+
+const PLACE_SPOTS = (h: number, w: number): Array<[number, number]> => [
+  [0, 17], [-w / 2 - 6, -6], [w / 2 + 6, -6], [-w / 2 - 6, -h / 2], [w / 2 + 6, -h / 2], [w / 2 + 6, 15], [-w / 2 - 6, 15], [0, -h - 16], [0, 40], [-w / 2 - 6, 38], [w / 2 + 6, 38]
+];
+const COUNTRY_SPOTS: Array<[number, number]> = [[0, 0], [0, 34], [0, -34], [-46, 0], [46, 0], [0, 66], [0, -66], [-60, 40], [60, 40], [-60, -40], [60, -40], [-100, 0], [100, 0]];
+
+/**
+ * Names by priority: a name that finds no free spot is left out rather than
+ * laid over another. Countries are lettered on their own land, so nothing on
+ * the map needs a leader line.
+ */
+export function place(input: PlacementInput): Placement {
+  const { project, k, width, height, selected, scale, limit, compact } = input;
+  const boxes: Box[] = [...input.obstacles];
+  const out: Placement = { cores: [], labels: [], dots: [], unnamed: 0 };
+  const near = (x: number, y: number, m = 60) => x > -m && y > -m && x < width + m && y < height + m * 3;
+
+  const put = (x: number, y: number, w: number, h: number, spots: Array<[number, number]>, pad = 3): [number, number] | null => {
+    for (const [dx, dy] of spots) {
+      const left = dx === 0 ? x - w / 2 : dx > 0 ? x + dx : x + dx - w;
+      const box: Box = [left - pad, y + dy - h / 2 - 1, left + w + pad, y + dy + h / 2 + 1];
+      if (box[0] < 4 || box[1] < 4 || box[2] > width - 4 || box[3] > height - 4 || boxes.some((b) => hits(box, b))) continue;
+      boxes.push(box);
+      return [left, y + dy - h / 2];
+    }
+    return null;
+  };
+
+  const stands = standsOf(input.places, project, selected);
+  const pointed = stands.filter((s) => s.precision !== 'country');
+  for (const stand of pointed) {
+    const [x, y] = project(stand.lat, stand.lng);
+    if (!near(x, y)) continue;
+    const big = stand.key === selected;
+    const slabs: Slab[] = stand.reports.map((r) => ({ key: r.key, level: r.level, alpha: input.alphaOf(r) }));
+    const shape = shapeCore(slabs, big ? scale * 1.75 : scale, big ? Math.min(300, limit * 3) : limit);
+    out.cores.push({ stand, x, y, shape });
+    boxes.push([x - shape.width / 2 - 1, y - shape.height, x + shape.width / 2 + 1, y + 5]);
+  }
+  // Painter's order: what stands further south is in front.
+  out.cores.sort((a, b) => a.y - b.y);
+
+  const byWeight = [...out.cores].sort((a, b) => Number(b.stand.key === selected) - Number(a.stand.key === selected) || weight(b.stand) - weight(a.stand));
+  for (const { stand, x, y, shape } of byWeight) {
+    const count = stand.reports.filter(input.inView).length;
+    const w = measure(stand.title, FONT.place) + measure(String(count), FONT.count) + 26;
+    const at = put(x, y, w, 25, PLACE_SPOTS(shape.height, shape.width));
+    if (at) out.labels.push({ key: stand.key, kind: 'place', text: stand.title, x: at[0], y: at[1], stand, count });
+    else out.unnamed++;
+  }
+
+  const named = new Set<string>();
+  for (const stand of stands) {
+    if (stand.precision !== 'country') continue;
+    const name = stand.places[0].name;
+    named.add(name);
+    const anchor = COUNTRIES.find(([n]) => n === name);
+    const [x, y] = anchor ? project(anchor[2], anchor[1]) : project(stand.lat, stand.lng);
+    if (!near(x, y, 0)) continue;
+    const text = (SHORT_NAME[name] ?? name).toLocaleUpperCase('tr');
+    const shown = stand.reports.filter(input.inView);
+    const bar = Math.round(Math.min(compact ? 104 : 168, 26 + Math.sqrt(stand.reports.length) * 15));
+    const w = Math.max(bar, measure(text, FONT.land, 1.9) + measure(String(shown.length), FONT.count) + 8) + 12;
+    const at = put(x, y, w, 44, COUNTRY_SPOTS, 1);
+    if (at) out.labels.push({ key: stand.key, kind: 'country', text, x: at[0], y: at[1], stand, count: shown.length, tally: tally(shown), bar });
+    else out.unnamed++;
+  }
+
+  if (input.lettering) {
+    for (const [name, lng, lat] of COUNTRIES) {
+      if (named.has(name)) continue;
+      const [x, y] = project(lat, lng);
+      const text = (SHORT_NAME[name] ?? name).toLocaleUpperCase('tr');
+      const at = near(x, y, 0) ? put(x, y, measure(text, FONT.land, 1.9), 16, [[0, 0], [0, 26], [0, -26]]) : null;
+      if (at) out.labels.push({ key: `l-${name}`, kind: 'land', text, x: at[0], y: at[1] });
+    }
+    for (const [name, lng, lat] of SEAS) {
+      const [x, y] = project(lat, lng);
+      const at = near(x, y, 0) ? put(x, y, measure(name, FONT.sea), 20, [[0, 0], [0, 26], [0, -26], [24, 40], [-24, -40]]) : null;
+      if (at) out.labels.push({ key: `s-${name}`, kind: 'sea', text: name, x: at[0], y: at[1] });
+    }
+    const pointNames = new Set(pointed.flatMap((s) => s.places.map((p) => p.name)));
+    for (const [name, lng, lat, rank] of CITIES) {
+      if (pointNames.has(name) || (rank === 2 && k < 32) || (rank === 3 && k < 56)) continue;
+      const [x, y] = project(lat, lng);
+      const at = near(x, y, 0) ? put(x, y, measure(name, FONT.city), 15, [[7, 0], [-7, 0], [0, 13], [0, -13]], 2) : null;
+      if (!at) continue;
+      out.labels.push({ key: `c-${name}`, kind: 'city', text: name, x: at[0], y: at[1] });
+      out.dots.push([x, y]);
+    }
+  }
+  return out;
+}
+
+const weight = (stand: Stand): number => stand.reports.length + Math.max(...stand.reports.map((r) => r.level)) * 3;

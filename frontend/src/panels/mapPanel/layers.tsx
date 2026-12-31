@@ -6,15 +6,14 @@ import { SAM_SYSTEMS } from '../../data/samSystems';
 import { confirmAction } from '../../lib/confirm';
 import { reportFailure } from '../../lib/failure';
 import { CRITICAL_SEVERITY } from '../../lib/threat';
-import { parseTimestamp } from '../../lib/time';
 import { showToast } from '../../lib/toast';
-import { useBookmarkStore } from '../../stores/useBookmarkStore';
-import { useEventStore } from '../../stores/useEventStore';
 import { useLayerStore } from '../../stores/useLayerStore';
 import { useMapStore } from '../../stores/useMapStore';
-import { useWatchlistStore } from '../../stores/useWatchlistStore';
-import type { Event, Pin } from '../../types';
-import { cluster, escapeHtml, eventIcon, eventPopup, groupByPoint, newsIcon, newsPopup, pinIcon, pinPopup, pointKey, siteIcon, type Cluster } from './mapUtils';
+import type { Pin } from '../../types';
+import { pointKey } from '../../lib/places';
+import { viewPadding } from './camera';
+import { inLevant, RELIEF_BOUNDS } from './geography';
+import { cluster, escapeHtml, groupByPoint, pinIcon, pinPopup, siteIcon, type Cluster } from './mapUtils';
 
 /** Sized to the map it opens on, and panned clear of the controls around it. */
 function popupOptions(map: L.Map): L.PopupOptions {
@@ -23,13 +22,15 @@ function popupOptions(map: L.Map): L.PopupOptions {
     minWidth: Math.min(250, width - 110),
     maxWidth: Math.min(330, width - 110),
     maxHeight: Math.max(120, Math.min(330, height - 170)),
-    autoPanPaddingTopLeft: [12, 60],
-    autoPanPaddingBottomRight: [62, 12],
+    autoPanPaddingTopLeft: viewPadding(map, true).paddingTopLeft,
+    autoPanPaddingBottomRight: viewPadding(map).paddingBottomRight,
     className: 'pop'
   };
 }
 
 const FADED = 0.22;
+const REDUCED = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const FLIGHT = REDUCED ? 0.01 : 0.6;
 
 /** A layer group that lives as long as the map does. */
 function useLayerGroup(): L.LayerGroup {
@@ -44,13 +45,6 @@ function useLayerGroup(): L.LayerGroup {
   return group;
 }
 
-/** Which places each marker stands for; a merged one stands for several. */
-const placesOf = new WeakMap<L.Layer, Map<string, L.LatLng>>();
-
-function holds(layer: L.Layer, key: string): boolean {
-  return placesOf.get(layer)?.has(key) ?? false;
-}
-
 function useZoom(): number {
   const map = useMap();
   const [zoom, setZoom] = useState(() => map.getZoom());
@@ -61,39 +55,12 @@ function useZoom(): number {
 /** One place opens its popup; several split apart by zooming to them. */
 function clusterMarker<T>(map: L.Map, c: Cluster<T>, options: L.MarkerOptions, popup: () => string | HTMLElement): L.Marker {
   const marker = L.marker([c.lat, c.lng], options);
-  placesOf.set(marker, c.points);
   if (c.points.size === 1) marker.bindPopup(popup, popupOptions(map));
   else {
     const bounds = L.latLngBounds([...c.points.values()]);
     marker.on('click', () => map.flyToBounds(bounds, { duration: 0.6, padding: [80, 80], maxZoom: 12 }));
   }
   return marker;
-}
-
-/** Brings a place into view, zooms until it stands alone, opens its popup. */
-function reveal(map: L.Map, group: L.LayerGroup | L.Map, at: L.LatLng, minZoom: number): void {
-  const key = pointKey(at);
-  const find = () => {
-    let found: L.Marker | undefined;
-    group.eachLayer((layer) => {
-      if (layer instanceof L.Marker && holds(layer, key)) found = layer;
-    });
-    return found;
-  };
-  const step = (zoom: number) => {
-    const marker = find();
-    const merged = marker && (placesOf.get(marker)?.size ?? 1) > 1;
-    const wanted = Math.min(12, merged ? Math.max(zoom, map.getZoom() + 2) : zoom);
-    const inView = map.getBounds().pad(-0.12).contains(at);
-    if ((inView && map.getZoom() >= wanted) || map.getZoom() >= 12) {
-      marker?.openPopup();
-      return;
-    }
-    // Markers are redrawn by React after zoomend; look again once they are.
-    map.once('moveend', () => setTimeout(() => step(map.getZoom()), 60));
-    map.flyTo(at, wanted, { duration: 0.6 });
-  };
-  step(minZoom);
 }
 
 /**
@@ -119,98 +86,6 @@ function redraw(group: L.LayerGroup, build: () => L.Marker[]): L.Marker[] {
     }
   }
   return markers;
-}
-
-export function eventsInRange(events: Event[], range: { from: number; to: number } | null): Event[] {
-  if (!range) return events;
-  return events.filter((event) => {
-    const at = parseTimestamp(event.createdAt);
-    return at >= range.from && at <= range.to;
-  });
-}
-
-const isPlaced = (event: Event): event is Event & { lat: number; lng: number } => typeof event.lat === 'number' && typeof event.lng === 'number';
-
-/** The newest stories; hidden while a stretch of time is marked. */
-export function NewsLayer() {
-  const group = useLayerGroup();
-  const newsPins = useMapStore((s) => s.newsPins);
-  const filters = useMapStore((s) => s.legendFilters);
-  const hoveredKey = useMapStore((s) => s.hoveredLegendKey);
-  const hoveredArticle = useMapStore((s) => s.hoveredArticleId);
-  const range = useEventStore((s) => s.range);
-  const savedIds = useBookmarkStore((s) => s.ids);
-  const keywords = useWatchlistStore((s) => s.keywords);
-  const markers = useRef<L.Marker[]>([]);
-  const map = useMap();
-  const zoom = useZoom();
-
-  useEffect(() => {
-    markers.current = redraw(group, () => {
-      if (range) return [];
-      const { matchArticle } = useWatchlistStore.getState();
-      const visible = filters.length === 0 ? newsPins : newsPins.filter((pin) => filters.includes(pin.category));
-      return cluster(visible, (at) => map.project(at, zoom)).map((c) => {
-        const pins = c.items;
-        const mark = {
-          critical: pins.some((p) => (p.severity ?? 0) >= CRITICAL_SEVERITY),
-          watched: pins.some((p) => matchArticle(p).length > 0),
-          saved: pins.some((p) => savedIds.has(p.id))
-        };
-        const label = pins.length > 1 ? `${pins.length} haber` : pins[0].title;
-        const options = { icon: newsIcon(pins, mark), title: label, alt: label, zIndexOffset: mark.critical ? 2000 : mark.watched ? 1500 : pins.length > 1 ? 1000 : 0 };
-        return clusterMarker(map, c, options, () => newsPopup(pins));
-      });
-    });
-    // `keywords` is read through matchArticle.
-  }, [map, zoom, group, newsPins, filters, range, savedIds, keywords]);
-
-  // Emphasis only touches existing markers; rebuilding sixty of them for every
-  // row the pointer crosses would close popups and drop frames.
-  useEffect(() => {
-    const article = hoveredArticle === null ? undefined : newsPins.find((p) => p.id === hoveredArticle);
-    const articleKey = article ? pointKey(article) : null;
-    const matchingKeys = hoveredKey ? new Set(newsPins.filter((p) => p.category === hoveredKey).map(pointKey)) : null;
-    markers.current.forEach((marker) => {
-      const pointed = articleKey !== null && holds(marker, articleKey);
-      const matching = !matchingKeys || [...matchingKeys].some((key) => holds(marker, key));
-      marker.setOpacity((articleKey && !pointed) || !matching ? FADED : 1);
-      marker.getElement()?.classList.toggle('is-pointed', pointed);
-    });
-  }, [hoveredArticle, hoveredKey, newsPins, filters, savedIds, keywords, range, zoom]);
-
-  return null;
-}
-
-/** Events of the marked stretch, or just the selected one. */
-export function EventLayer() {
-  const map = useMap();
-  const group = useLayerGroup();
-  const events = useEventStore((s) => s.events);
-  const range = useEventStore((s) => s.range);
-  const selectedId = useEventStore((s) => s.selectedId);
-  const corroboration = useEventStore((s) => s.corroboration);
-  const zoom = useZoom();
-
-  useEffect(() => {
-    redraw(group, () => {
-      const visible = range ? eventsInRange(events, range) : events.filter((e) => e.id === selectedId);
-      return cluster(visible.filter(isPlaced), (at) => map.project(at, zoom)).map((c) => {
-        const selected = c.items.some((e) => e.id === selectedId);
-        const label = c.items.length > 1 ? `${c.items.length} olay` : c.items[0].title;
-        const options = { icon: eventIcon(c.items, selected), title: label, alt: label, zIndexOffset: selected ? 4000 : 2500 };
-        return clusterMarker(map, c, options, () => eventPopup(c.items, corroboration));
-      });
-    });
-  }, [map, zoom, group, events, range, selectedId, corroboration]);
-
-  useEffect(() => {
-    if (selectedId === null) return;
-    const event = useEventStore.getState().events.find((e) => e.id === selectedId);
-    if (event && isPlaced(event)) reveal(map, group, L.latLng(event.lat, event.lng), 5);
-  }, [map, group, selectedId]);
-
-  return null;
 }
 
 export function PinLayer() {
@@ -329,7 +204,7 @@ export function ReferenceLayers() {
   return null;
 }
 
-/** Meridians and parallels every five degrees, numbered where they leave the frame. */
+/** Meridians and parallels every five degrees, numbered in the margin like a printed sheet. */
 export function Graticule() {
   const map = useMap();
   const group = useLayerGroup();
@@ -347,11 +222,11 @@ export function Graticule() {
 
       for (let lng = Math.ceil(pad.getWest() / step) * step; lng <= pad.getEast(); lng += step) {
         line([[pad.getSouth(), lng], [pad.getNorth(), lng]]);
-        if (lng > view.getWest() && lng < view.getEast()) label([view.getSouth(), lng], `${Math.abs(lng)}°${lng >= 0 ? 'D' : 'B'}`, 'x');
+        if (lng > view.getWest() && lng < view.getEast()) label([view.getNorth(), lng], `${lng}°`, 'x');
       }
       for (let lat = Math.ceil(pad.getSouth() / step) * step; lat <= pad.getNorth(); lat += step) {
         line([[lat, pad.getWest()], [lat, pad.getEast()]]);
-        if (lat > view.getSouth() && lat < view.getNorth()) label([lat, view.getWest()], `${Math.abs(lat)}°${lat >= 0 ? 'K' : 'G'}`, 'y');
+        if (lat > view.getSouth() && lat < view.getNorth()) label([lat, view.getWest()], `${lat}°`, 'y');
       }
     };
     draw();
@@ -382,11 +257,18 @@ export function Viewport() {
 
   useEffect(() => {
     moved.current = false;
+    // The relief ends somewhere; never zoom out past its edge.
+    map.setMinZoom(map.getBoundsZoom(RELIEF_BOUNDS, true));
     if (target.kind === 'bounds') {
-      map.flyToBounds(target.bounds, { duration: 0.65, padding: [12, 12] });
+      map.flyToBounds(target.bounds, { duration: FLIGHT, ...viewPadding(map) });
       return;
     }
-    reveal(map, map, L.latLng(target.lat, target.lng), Math.max(map.getZoom(), 7));
+    const close = target.wide ? 6 : inLevant(target.lat, target.lng) ? 7.9 : 7;
+    // A second story from the same view should not pull the map back out.
+    const zoom = target.wide ? close : Math.max(map.getZoom(), close);
+    const { paddingTopLeft: [left, top], paddingBottomRight: [right, bottom] } = viewPadding(map, true);
+    const shift = L.point((right - left) / 2, (bottom - top) / 2);
+    map.flyTo(map.unproject(map.project([target.lat, target.lng], zoom).add(shift), zoom), zoom, { duration: FLIGHT });
   }, [map, target]);
 
   useEffect(() => {
@@ -395,10 +277,11 @@ export function Viewport() {
     const observer = new ResizeObserver(() => {
       if (container.clientWidth === 0) return;
       map.invalidateSize({ animate: false });
+      map.setMinZoom(map.getBoundsZoom(RELIEF_BOUNDS, true));
       const changed = Math.abs(container.clientWidth - width) > 40;
       width = container.clientWidth;
       const current = useMapStore.getState().target;
-      if (changed && !moved.current && current.kind === 'bounds') map.fitBounds(current.bounds, { animate: false, padding: [12, 12] });
+      if (changed && !moved.current && current.kind === 'bounds') map.fitBounds(current.bounds, { animate: false, ...viewPadding(map) });
     });
     observer.observe(container);
     return () => observer.disconnect();
@@ -441,7 +324,7 @@ export function PinPlacer({ blocked }: { blocked: boolean }) {
   return null;
 }
 
-export function CursorReadout({ onMove }: { onMove: (v: [number, number]) => void }) {
-  useMapEvents({ mousemove: (e) => onMove([e.latlng.lat, e.latlng.lng]) });
+export function CursorReadout({ onMove, onZoom }: { onMove: (v: [number, number]) => void; onZoom: (zoom: number) => void }) {
+  const map = useMapEvents({ mousemove: (e) => onMove([e.latlng.lat, e.latlng.lng]), zoomend: () => onZoom(map.getZoom()) });
   return null;
 }

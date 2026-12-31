@@ -453,7 +453,7 @@ function SettingsWindow() {
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div ref={ref} className="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-        <div className="drawer-head">
+        <div className="page-head">
           <h2 id="settings-title">Ayarlar</h2>
           <button type="button" className="icon-btn" aria-label="Ayarları kapat" onClick={close}>
             <X size={17} strokeWidth={1.75} />

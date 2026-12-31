@@ -12,7 +12,7 @@ type Bounds = [[number, number], [number, number]];
 /** Where the map should go next. A new object each time, so repeats count. */
 export type MapTarget =
   | { kind: 'bounds'; bounds: Bounds }
-  | { kind: 'point'; lat: number; lng: number; articleId?: number; eventId?: number };
+  | { kind: 'point'; lat: number; lng: number; articleId?: number; eventId?: number; wide?: boolean };
 
 interface MapStoreState {
   pins: Pin[];
@@ -29,6 +29,10 @@ interface MapStoreState {
   legendFilters: string[];
   hoveredLegendKey: string | null;
   hoveredArticleId: number | null;
+  /** The place whose page is open; a key from lib/places. */
+  place: string | null;
+  /** A country the pointer is asking about, by its Turkish name. */
+  litCountry: string | null;
 
   fetchPins: () => Promise<void>;
   fetchNewsPins: () => Promise<void>;
@@ -53,10 +57,12 @@ interface MapStoreState {
   clearLegendFilters: () => void;
   setHoveredLegendKey: (key: string | null) => void;
   setHoveredArticle: (id: number | null) => void;
+  openPlace: (place: { key: string; lat: number; lng: number; precision: string } | null) => void;
+  setLitCountry: (name: string | null) => void;
 }
 
-/** What GET /api/feed/map-pins returns at most. */
-const MAX_NEWS_PINS = 60;
+/** What GET /api/feed/map-pins returns at most: a busy week, not a busy hour. */
+const MAX_NEWS_PINS = 500;
 
 const json = (method: string, body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
@@ -77,6 +83,8 @@ export const useMapStore = create<MapStoreState>((set, get) => ({
   legendFilters: [],
   hoveredLegendKey: null,
   hoveredArticleId: null,
+  place: null,
+  litCountry: null,
 
   fetchPins: async () => {
     try {
@@ -89,7 +97,7 @@ export const useMapStore = create<MapStoreState>((set, get) => ({
 
   fetchNewsPins: async () => {
     try {
-      const response = await expectOk(await apiFetch('/api/feed/map-pins'));
+      const response = await expectOk(await apiFetch(`/api/feed/map-pins?limit=${MAX_NEWS_PINS}`));
       set({ newsPins: ((await response.json()) as Article[]).filter(isPlaced), failed: false });
     } catch {
       // Clearing the map here read as "nothing is happening".
@@ -160,7 +168,7 @@ export const useMapStore = create<MapStoreState>((set, get) => ({
 
   setActiveWorkspace: (workspaceId) => {
     const ws = WORKSPACES.find((w) => w.id === workspaceId);
-    if (ws) set({ activeWorkspace: workspaceId, target: { kind: 'bounds', bounds: ws.bounds } });
+    if (ws) set({ activeWorkspace: workspaceId, place: null, target: { kind: 'bounds', bounds: ws.bounds } });
   },
   goTo: (target) => set({ target }),
 
@@ -172,5 +180,10 @@ export const useMapStore = create<MapStoreState>((set, get) => ({
   setHoveredLegendKey: (hoveredLegendKey) => set({ hoveredLegendKey }),
   setHoveredArticle: (hoveredArticleId) => {
     if (get().hoveredArticleId !== hoveredArticleId) set({ hoveredArticleId });
+  },
+  openPlace: (place) =>
+    set(place ? { place: place.key, target: { kind: 'point', lat: place.lat, lng: place.lng, wide: place.precision === 'country' } } : { place: null }),
+  setLitCountry: (litCountry) => {
+    if (get().litCountry !== litCountry) set({ litCountry });
   }
 }));

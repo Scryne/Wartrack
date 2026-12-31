@@ -8,12 +8,13 @@ import { formatFull, formatMoment } from '../lib/time';
 import { useEventStore, type Corroboration } from '../stores/useEventStore';
 import { useOverlayStore } from '../stores/useOverlayStore';
 import type { Event } from '../types';
-import { eventsInRange } from './mapPanel/layers';
+import { eventsInRange } from '../lib/eventsInRange';
 
 function EventRow({ event, now, unread, selected, corroboration }: { event: Event; now: number; unread: boolean; selected: boolean; corroboration?: Corroboration }) {
   const ref = useRef<HTMLLIElement>(null);
   const level = toLevel(event.severity);
   const area = AREAS.find((a) => a.id === areaOf(event.lat, event.lng));
+  const where = event.placeName ? (event.placePrecision === 'country' ? `${event.placeName} geneli` : event.placeName) : area?.name;
   const safeHref = toSafeHref(event.link);
   const placed = typeof event.lat === 'number' && typeof event.lng === 'number';
   const sources = corroboration?.independentSourceCount ?? 1;
@@ -23,7 +24,7 @@ function EventRow({ event, now, unread, selected, corroboration }: { event: Even
   }, [selected]);
 
   return (
-    <li ref={ref} className="event" data-selected={selected} data-unread={unread}>
+    <li ref={ref} className="event" data-level={level} data-selected={selected} data-unread={unread}>
       <button
         type="button"
         className="event-main"
@@ -31,10 +32,10 @@ function EventRow({ event, now, unread, selected, corroboration }: { event: Even
         onClick={() => useEventStore.getState().select(selected ? null : event.id)}
       >
         <span className="event-meta">
+          <b>{where}</b>
           <span className="sev" data-level={level}>
             {SEVERITY_LABEL[level]}
           </span>
-          <span>{area?.name}</span>
           {unread ? <span className="event-new">Yeni</span> : null}
           <time dateTime={event.createdAt} title={formatFull(event.createdAt)}>
             {formatMoment(event.createdAt, now)}
@@ -121,7 +122,7 @@ function EventPanel() {
           <li className="empty">
             <p className="empty-title">{range ? 'Bu aralıkta olay yok' : `Olay yok, ${WINDOW_TEXT[windowHours]}`}</p>
             <p className="empty-body">
-              {range ? 'Şeritte başka bir aralık işaretleyin.' : 'Bölgedeki bir haber saldırı, füze ya da nükleer gelişme bildirince burada, şeritte ve haritada görünür.'}
+              {range ? 'Zaman şeridinde başka bir aralık işaretleyin.' : 'Bölgedeki bir haber saldırı, füze ya da nükleer gelişme bildirince burada, şeritte ve haritada görünür.'}
             </p>
             {range ? (
               <button type="button" className="btn btn-sm" onClick={() => setRange(null)}>

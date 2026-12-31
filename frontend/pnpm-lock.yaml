@@ -20,12 +20,12 @@ importers:
 
   .:
     dependencies:
-      '@fontsource-variable/archivo':
+      '@fontsource/alegreya':
         specifier: ^6.0.1
         version: 6.0.1
-      '@fontsource-variable/source-serif-4':
-        specifier: ^6.0.2
-        version: 6.0.2
+      '@fontsource/alegreya-sans':
+        specifier: ^6.0.1
+        version: 6.0.1
       leaflet:
         specifier: ^1.9.4
         version: 1.9.4
@@ -424,11 +424,11 @@ packages:
     resolution: {integrity: sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
-  '@fontsource-variable/archivo@6.0.1':
-    resolution: {integrity: sha512-e28Wt+ngitAEXLJ71rhouPdTuZx9NPD7rN8jOwEk4Y5ptb7dkXnnK6jsU3tGoN8HcGiFSBiSwPtW4UL7CQHyXw==}
+  '@fontsource/alegreya-sans@6.0.1':
+    resolution: {integrity: sha512-6kjiTzMDz/L4an4IWoQFHiVgZlvfWCT9pAIK+u82nNy54SmISE61wT44D0LKGdJOw9OFpwO1gpI5u+Lpw2lylg==}
 
-  '@fontsource-variable/source-serif-4@6.0.2':
-    resolution: {integrity: sha512-5sg7AUyv+h+nOM1vFmr1v/lq0Ud/8oAImPRlL1qVR3TclKjmrzzVEszwJE5h8dxaBdupsZ21+2ZoQLvtdOvbnA==}
+  '@fontsource/alegreya@6.0.1':
+    resolution: {integrity: sha512-VJKJb6D4/w0E3B+3AUp1v6Zvb3/eNXjYjoehU+7F6NBoC4cJCOgCVxI6LU6uzu6mHk0UjhHjUq1BAY5IWrAoKg==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2212,9 +2212,9 @@ snapshots:
       '@eslint/core': 0.17.0
       levn: 0.4.1
 
-  '@fontsource-variable/archivo@6.0.1': {}
+  '@fontsource/alegreya-sans@6.0.1': {}
 
-  '@fontsource-variable/source-serif-4@6.0.2': {}
+  '@fontsource/alegreya@6.0.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

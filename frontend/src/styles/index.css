@@ -1,7 +1,7 @@
 @import './tokens.css';
 @import './base.css';
-@import './shell.css';
-@import './desk.css';
-@import './stage.css';
+@import './map.css';
+@import './console.css';
+@import './sheet.css';
 @import './overlays.css';
 @import './phone.css';

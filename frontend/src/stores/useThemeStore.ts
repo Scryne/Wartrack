@@ -25,7 +25,7 @@ function readChoice(): ThemeChoice {
 function paint(theme: Theme): void {
   document.documentElement.dataset.theme = theme;
   // The browser chrome on a phone takes the colour of the top bar.
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#121a1f' : '#ffffff');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0a1d27' : '#d5d6c4');
 }
 
 interface ThemeState {

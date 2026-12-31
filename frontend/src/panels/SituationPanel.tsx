@@ -35,24 +35,21 @@ function SituationPanel() {
   const metrics = threat?.metrics;
 
   return (
-    <section className="situation" data-level={level} aria-labelledby="situation-title">
+    <section className="situation" data-obstacle data-level={level} aria-labelledby="situation-title">
       <div className="scale" role="img" aria-label={`Tehdit seviyesi 5 üzerinden ${level}: ${THREAT_LABEL[level]}`}>
         {LEVELS.map((n) => (
-          <span key={n} data-on={n <= level} data-current={n === level}>
-            {n === level ? n : ''}
-          </span>
+          <i key={n} data-on={n <= level} data-current={n === level} />
         ))}
-        <p className="scale-label">{THREAT_LABEL[level]}</p>
+        <b>{THREAT_LABEL[level]}</b>
+        <span>Seviye {level}/5</span>
       </div>
 
-      <h2 id="situation-title" className="situation-title">
-        {situationHeadline(threat, events, now)}
-      </h2>
+      <h2 id="situation-title">{situationHeadline(threat, events, now)}</h2>
 
       {stale ? (
         <p className="situation-stale">
-          {Number.isFinite(scanned) ? `Kaynaklar en son ${formatAgo(lastScanAt, now)} okundu` : 'Kaynaklar sunucu açıldığından beri okunmadı'}; sayılar
-          şu anı göstermiyor olabilir.{' '}
+          {Number.isFinite(scanned) ? `Kaynaklar en son ${formatAgo(lastScanAt, now)} okundu` : 'Kaynaklar sunucu açıldığından beri okunmadı'}; sayılar şu anı
+          göstermiyor olabilir.{' '}
           <button type="button" className="link" disabled={refreshing} onClick={() => void refresh()}>
             {refreshing ? 'Taranıyor…' : 'Şimdi tara'}
           </button>
@@ -61,15 +58,15 @@ function SituationPanel() {
 
       <dl className="figures" aria-busy={!threat}>
         <div>
-          <dt>1 saatte kritik</dt>
-          <dd>{count(metrics?.criticalEventsLast1h)}</dd>
-        </div>
-        <div>
-          <dt>24 saatte kritik</dt>
+          <dt>kritik, 24 saat</dt>
           <dd>{count(metrics?.criticalEventsLast24h)}</dd>
         </div>
         <div>
-          <dt>{threat ? TREND_LABEL[threat.temporalTrend] : 'Eğilim'}, 6 saatte</dt>
+          <dt>kritik, son 1 saat</dt>
+          <dd>{count(metrics?.criticalEventsLast1h)}</dd>
+        </div>
+        <div>
+          <dt>olay, 6 saat{threat ? `: ${TREND_LABEL[threat.temporalTrend].toLocaleLowerCase('tr')}` : ''}</dt>
           <dd>
             {count(metrics?.recent6hCount)}
             {metrics ? <small>önceki {count(metrics.prior6hCount)}</small> : null}
@@ -78,6 +75,10 @@ function SituationPanel() {
       </dl>
 
       <div className="situation-foot">
+        <button type="button" className="btn btn-light" aria-pressed={briefOpen} onClick={() => useOverlayStore.getState().setBriefOpen(!briefOpen)}>
+          <FileText size={16} strokeWidth={2} aria-hidden="true" />
+          Durum özeti
+        </button>
         <details className="why">
           <summary>Seviye neden {level}?</summary>
           {threat ? (
@@ -96,10 +97,6 @@ function SituationPanel() {
             <p>Sunucudan henüz analiz gelmedi.</p>
           )}
         </details>
-        <button type="button" className="btn btn-primary" aria-pressed={briefOpen} onClick={() => useOverlayStore.getState().setBriefOpen(!briefOpen)}>
-          <FileText size={15} strokeWidth={1.9} aria-hidden="true" />
-          Durum özeti
-        </button>
       </div>
     </section>
   );

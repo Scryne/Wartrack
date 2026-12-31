@@ -30,15 +30,15 @@ function BriefPanel() {
   if (!open) return null;
 
   return (
-    <div ref={ref} className="drawer drawer-brief" role="dialog" aria-labelledby="brief-title">
-      <div className="drawer-head">
+    <div ref={ref} className="sheet-page" role="dialog" aria-labelledby="brief-title">
+      <div className="page-head">
         <h2 id="brief-title">Durum özeti</h2>
         <button type="button" className="icon-btn" aria-label="Durum özetini kapat" onClick={close}>
           <X size={17} strokeWidth={1.75} />
         </button>
       </div>
 
-      <div className="drawer-body brief" tabIndex={0} aria-busy={loading}>
+      <div className="page-body brief" tabIndex={0} aria-busy={loading}>
         {error ? (
           <div className="notice" role="alert">
             <p>
@@ -71,7 +71,7 @@ function BriefPanel() {
           : null}
       </div>
 
-      <footer className="drawer-foot">
+      <footer className="page-foot">
         <p title={formatFull(brief?.generatedAt)}>
           {brief ? (
             <>

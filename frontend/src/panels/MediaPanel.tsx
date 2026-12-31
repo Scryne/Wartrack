@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { ChevronDown, ExternalLink, Pencil, Tv } from 'lucide-react';
+import { ChevronDown, ExternalLink, Pencil, X } from 'lucide-react';
 import { PHONE, useMediaQuery } from '../hooks/useMediaQuery';
 import { PRESET_CHANNELS, parseCustomStream } from '../lib/streams';
 import { useOverlayStore } from '../stores/useOverlayStore';
 
 const CHANNEL_KEY = 'wartracker-selected-stream';
 const CUSTOM_KEY = 'wartracker-custom-stream-url';
-const COLLAPSED_KEY = 'wt-media-collapsed';
 
 function remember(key: string, value: string): void {
   try {
@@ -23,21 +22,15 @@ function MediaPanel() {
   const [customUrl, setCustomUrl] = useState(() => localStorage.getItem(CUSTOM_KEY) ?? '');
   const [draft, setDraft] = useState(customUrl);
   const [invalid, setInvalid] = useState(false);
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === '1');
 
   const custom = parseCustomStream(customUrl);
   const [editing, setEditing] = useState(selectedId === 'custom' && !custom);
   const channel = selectedId === 'custom' ? custom : (PRESET_CHANNELS.find((c) => c.id === selectedId) ?? PRESET_CHANNELS[0]);
-  const folded = collapsed && !phone;
 
   const select = (id: string) => {
     setSelectedId(id);
     remember(CHANNEL_KEY, id);
     setEditing(id === 'custom' && !custom);
-  };
-  const fold = (value: boolean) => {
-    setCollapsed(value);
-    remember(COLLAPSED_KEY, value ? '1' : '0');
   };
   const submit = () => {
     if (!parseCustomStream(draft)) {
@@ -50,17 +43,8 @@ function MediaPanel() {
     setEditing(false);
   };
 
-  if (folded) {
-    return (
-      <button type="button" className="map-btn media-open" onClick={() => fold(false)}>
-        <Tv size={15} strokeWidth={1.75} aria-hidden="true" />
-        Canlı yayın
-      </button>
-    );
-  }
-
   return (
-    <section className="media" aria-label="Canlı yayın">
+    <section className="media" data-obstacle aria-label="Canlı yayın">
       <div className="media-frame">
         {/* A phone does not download a broadcast nobody has opened. */}
         {channel && !editing && (!phone || onView) ? (
@@ -133,8 +117,8 @@ function MediaPanel() {
           <StreamLink href={channel.externalUrl} name={channel.name} />
         ) : null}
         {!phone ? (
-          <button type="button" className="icon-btn icon-btn-sm" aria-label="Canlı yayını küçült" title="Küçült" onClick={() => fold(true)}>
-            <ChevronDown size={16} strokeWidth={2} />
+          <button type="button" className="icon-btn icon-btn-sm" aria-label="Canlı yayını kapat" title="Kapat" onClick={() => useOverlayStore.getState().setMediaOpen(false)}>
+            <X size={16} strokeWidth={2} />
           </button>
         ) : null}
       </div>

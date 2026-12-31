@@ -1,0 +1,69 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Place, Precision, Report } from '../../../lib/places';
+import { place, standsOf, type PlacementInput } from '../placement';
+
+const report = (key: string): Report => ({ key, at: 0, level: 1 }) as Report;
+const at = (name: string, lat: number, lng: number, n = 1, precision: Precision = 'place'): Place => ({
+  key: `${lat},${lng}${precision === 'country' ? ',u' : ''}`,
+  name,
+  lat,
+  lng,
+  precision,
+  area: 'levant',
+  level: 1,
+  reports: Array.from({ length: n }, (_, i) => report(`${name}${i}`))
+});
+const K = 40;
+const project = (lat: number, lng: number): [number, number] => [(lng - 30) * K, (40 - lat) * K];
+const input = (places: Place[], over: Partial<PlacementInput> = {}): PlacementInput => ({
+  project,
+  k: K,
+  width: 1200,
+  height: 800,
+  places,
+  obstacles: [],
+  selected: null,
+  inView: () => true,
+  alphaOf: () => 1,
+  scale: 1,
+  limit: 40,
+  lettering: true,
+  ...over
+});
+const crowd = Array.from({ length: 80 }, (_, i) => at(`Yer ${i}`, 31 + (i % 9) * 0.4, 34 + Math.floor(i / 9) * 0.5, 1 + (i % 7)));
+
+describe('map placement', () => {
+  // jsdom has no canvas; widths fall back to the letter count.
+  beforeAll(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  });
+
+  it('merges points that would stand in each other and loses no report', () => {
+    const stands = standsOf(crowd, project, null);
+    expect(stands.length).toBeLessThan(crowd.length);
+    expect(stands.reduce((n, s) => n + s.reports.length, 0)).toBe(crowd.reduce((n, p) => n + p.reports.length, 0));
+  });
+
+  it('never merges a selected place or a country-wide one into a neighbour', () => {
+    const places = [at('Gazze', 31.5, 34.45), at('Aşkelon', 31.6, 34.5), at('İsrail', 31.55, 34.5, 5, 'country')];
+    expect(standsOf(places, project, null)).toHaveLength(2);
+    expect(standsOf(places, project, places[0].key)).toHaveLength(3);
+  });
+
+  it('raises no core for a country-wide report', () => {
+    const { cores, labels } = place(input([at('İran', 32.4, 53.7, 33, 'country')]));
+    expect(cores).toHaveLength(0);
+    expect(labels.some((l) => l.count === 33)).toBe(true);
+  });
+
+  it('keeps names out of the panels', () => {
+    const obstacles: PlacementInput['obstacles'] = [[0, 0, 1200, 380]];
+    const { labels } = place(input(crowd, { obstacles }));
+    for (const label of labels.filter((l) => l.stand)) expect(label.y).toBeGreaterThanOrEqual(380);
+  });
+
+  it('counts the names that found no room instead of overlapping them', () => {
+    const result = place(input(crowd, { width: 390, height: 400 }));
+    expect(result.unnamed).toBeGreaterThan(0);
+  });
+});

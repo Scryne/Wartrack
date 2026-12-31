@@ -49,15 +49,15 @@ function PinForm() {
   const at = editingPin ? [editingPin.lat, editingPin.lng] : draft;
 
   return (
-    <div ref={ref} className="drawer drawer-pin" role="dialog" aria-labelledby="pin-form-title">
-      <div className="drawer-head">
+    <div ref={ref} className="sheet-page" role="dialog" aria-labelledby="pin-form-title">
+      <div className="page-head">
         <h2 id="pin-form-title">{editingPin ? 'İşareti düzenle' : 'Yeni işaret'}</h2>
         <button type="button" className="icon-btn" aria-label="Kapat" onClick={closePinForm}>
           <X size={17} strokeWidth={1.75} />
         </button>
       </div>
       <form
-        className="drawer-body form"
+        className="page-body form"
         noValidate
         onSubmit={(e) => {
           e.preventDefault();

@@ -3,8 +3,9 @@ import { Bookmark, MapPin } from 'lucide-react';
 import type { Article } from '../types';
 import { newsCategory } from '../data/categories';
 import { findAll } from '../lib/fold';
+import { realSummary } from '../lib/places';
 import { toSafeHref } from '../lib/safeUrl';
-import { CRITICAL_SEVERITY, SEVERITY_LABEL, toLevel } from '../lib/threat';
+import { EVENT_SEVERITY, SEVERITY_LABEL, toLevel } from '../lib/threat';
 import { formatFull, formatRelativeTime } from '../lib/time';
 import { matchedKeywords, watchRanges } from '../lib/watch';
 import { useBookmarkStore } from '../stores/useBookmarkStore';
@@ -13,9 +14,6 @@ import { useMapStore } from '../stores/useMapStore';
 import { useOverlayStore } from '../stores/useOverlayStore';
 import { useWatchlistStore } from '../stores/useWatchlistStore';
 import Highlight from './Highlight';
-
-/** The summarizer's answer for stories outside the theatre; not a summary. */
-const OFF_TOPIC_SUMMARY = 'Bölgesel çatışmayla doğrudan ilgisi yok.';
 
 function reliabilityText(article: Article): string | null {
   if (typeof article.reliabilityScore !== 'number') return null;
@@ -39,28 +37,36 @@ function FeedCard({ article, query, now }: { article: Article; query: string; no
   // verbatim (it only warns), so the scheme has to be checked here. An
   // unusable link drops href entirely rather than rendering a dead anchor.
   const safeHref = toSafeHref(article.link);
-  const summary = article.aiSummary && article.aiSummary.trim() !== OFF_TOPIC_SUMMARY ? article.aiSummary : null;
+  const summary = realSummary(article.aiSummary);
   const reliability = reliabilityText(article);
   const sources = article.corroborationCount ?? 1;
   const placed = isInTheatre(article) && typeof article.lat === 'number' && typeof article.lng === 'number';
 
   const showOnMap = () => {
     useOverlayStore.getState().setMobileView('map');
-    useMapStore.getState().goTo({ kind: 'point', lat: article.lat as number, lng: article.lng as number, articleId: article.id });
+    useMapStore.getState().goTo({ kind: 'point', lat: article.lat as number, lng: article.lng as number, articleId: article.id, wide: article.placePrecision === 'country' });
+    useMapStore.getState().setHoveredArticle(article.id);
   };
+
+  const where = article.placeName ? (article.placePrecision === 'country' ? `${article.placeName} geneli` : article.placeName) : null;
+  const headline = safeHref ? (
+    <a href={safeHref} target="_blank" rel="noopener noreferrer">
+      {mark(article.title)}
+    </a>
+  ) : (
+    mark(article.title)
+  );
 
   return (
     <article
       className="card"
+      data-level={level ?? 1}
       onPointerEnter={placed ? () => useMapStore.getState().setHoveredArticle(article.id) : undefined}
       onPointerLeave={placed ? () => useMapStore.getState().setHoveredArticle(null) : undefined}
     >
       <p className="card-meta">
-        <span className="card-source">{article.source}</span>
-        <span className="card-cat" style={{ '--c': category.color } as React.CSSProperties}>
-          {category.label}
-        </span>
-        {level !== null && level >= CRITICAL_SEVERITY ? (
+        {where ? <b>{where}</b> : null}
+        {level !== null && level >= EVENT_SEVERITY ? (
           <span className="sev" data-level={level}>
             {SEVERITY_LABEL[level]}
           </span>
@@ -71,22 +77,24 @@ function FeedCard({ article, query, now }: { article: Article; query: string; no
         </time>
       </p>
 
-      <h3 className="card-title" lang="en">
-        {safeHref ? (
-          <a href={safeHref} target="_blank" rel="noopener noreferrer">
-            {mark(article.title)}
-          </a>
-        ) : (
-          mark(article.title)
-        )}
-      </h3>
-
-      {/* Written by a model from the source text, and it can be wrong: say so. */}
+      {/* The Turkish line is written by a model from the source text, and it can
+          be wrong: it says so, and the source's own words stay right under it. */}
       {summary ? (
-        <p className="card-summary">
-          {mark(summary)} <span className="card-by">Makine özeti</span>
-        </p>
-      ) : null}
+        <>
+          <h3 className="card-title">{mark(summary)}</h3>
+          <p className="card-original">
+            <span lang="en">{headline}</span> <span className="card-by">Makine özeti</span>
+          </p>
+        </>
+      ) : (
+        <h3 className="card-title" lang="en">
+          {headline}
+        </h3>
+      )}
+
+      <p className="card-source">
+        {article.source}, <span className="card-cat">{category.label.toLocaleLowerCase('tr')}</span>
+      </p>
 
       <div className="card-foot">
         {reliability ? (

@@ -61,8 +61,11 @@ function SummaryTicker() {
   };
   const current = items.length > 0 ? items[index % items.length] : undefined;
 
+  // Nothing to read yet is not worth a box at the top of the list.
+  if (!current && !failed) return null;
+
   return (
-    <footer
+    <aside
       className="wire"
       aria-label="Son özetler"
       onPointerEnter={() => {
@@ -72,41 +75,41 @@ function SummaryTicker() {
         held.current = false;
       }}
     >
-      <span className="wire-label">Son özetler</span>
+      <div className="wire-head">
+        <span>Son özetler</span>
+        {items.length > 1 ? (
+          <span className="wire-nav">
+            <span className="wire-pos">
+              {(index % items.length) + 1}/{items.length}
+            </span>
+            <button type="button" className="icon-btn icon-btn-sm" aria-label="Önceki özet" onClick={() => step(-1)}>
+              <ChevronLeft size={15} strokeWidth={2} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn icon-btn-sm"
+              aria-label={paused ? 'Özetleri sürdür' : 'Özetleri durdur'}
+              title={paused ? 'Sürdür' : 'Durdur'}
+              onClick={() => setPaused((v) => !v)}
+            >
+              {paused ? <Play size={14} strokeWidth={2} /> : <Pause size={14} strokeWidth={2} />}
+            </button>
+            <button type="button" className="icon-btn icon-btn-sm" aria-label="Sonraki özet" onClick={() => step(1)}>
+              <ChevronRight size={15} strokeWidth={2} />
+            </button>
+          </span>
+        ) : null}
+      </div>
       <p className="wire-text" key={current?.id ?? 'none'} title={current?.aiSummary}>
         {current ? (
           <>
             <strong>{current.source}</strong> {current.aiSummary}
           </>
-        ) : failed ? (
-          'Özetler alınamadı, bir dakika içinde yeniden denenecek.'
         ) : (
-          'Henüz özet yok. Yeni haberler model çalışırken Türkçe özetlenir.'
+          'Özetler alınamadı, bir dakika içinde yeniden denenecek.'
         )}
       </p>
-      {items.length > 1 ? (
-        <span className="wire-nav">
-          <span className="wire-pos">
-            {(index % items.length) + 1}/{items.length}
-          </span>
-          <button type="button" className="icon-btn icon-btn-sm" aria-label="Önceki özet" onClick={() => step(-1)}>
-            <ChevronLeft size={15} strokeWidth={2} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn icon-btn-sm"
-            aria-label={paused ? 'Özetleri sürdür' : 'Özetleri durdur'}
-            title={paused ? 'Sürdür' : 'Durdur'}
-            onClick={() => setPaused((v) => !v)}
-          >
-            {paused ? <Play size={14} strokeWidth={2} /> : <Pause size={14} strokeWidth={2} />}
-          </button>
-          <button type="button" className="icon-btn icon-btn-sm" aria-label="Sonraki özet" onClick={() => step(1)}>
-            <ChevronRight size={15} strokeWidth={2} />
-          </button>
-        </span>
-      ) : null}
-    </footer>
+    </aside>
   );
 }
 

@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, RefreshCw, Search, X } from 'lucide-react';
 import FeedCard from '../components/FeedCard';
+import SummaryTicker from '../components/SummaryTicker';
 import { useNow } from '../hooks/useNow';
 import { useBookmarkStore } from '../stores/useBookmarkStore';
-import { watchedFirst } from '../lib/watch';
+import { useLastLook } from '../lib/lastLook';
+import { formatMoment, parseTimestamp } from '../lib/time';
+import { matchedKeywords, watchedFirst } from '../lib/watch';
 import { passesFilters, useFeedStore, type FeedTab } from '../stores/useFeedStore';
 import { useWatchlistStore } from '../stores/useWatchlistStore';
 
@@ -54,6 +57,16 @@ function FeedPanel() {
     if (showingSaved) return saved.articles.filter((a) => passesFilters(a, { activeTab, searchQuery, selectedSource: null, theatreOnly: false }));
     return watchedFirst(articles, keywords);
   }, [showingSaved, saved.articles, activeTab, searchQuery, articles, keywords]);
+
+  // The line falls between what arrived since the last visit and what was there.
+  // Watched stories are lifted to the top, so they do not count as its place.
+  const lastLook = useLastLook((s) => s.at);
+  const look = useMemo(() => {
+    if (lastLook === null || showingSaved) return null;
+    const fresh = list.filter((a) => parseTimestamp(a.pubDate) > lastLook).length;
+    const at = list.findIndex((a) => parseTimestamp(a.pubDate) <= lastLook && matchedKeywords(a, keywords).length === 0);
+    return fresh > 0 && at > 0 ? { at, fresh } : null;
+  }, [list, lastLook, showingSaved, keywords]);
 
   const failed = showingSaved ? saved.failed : error !== null;
   const waiting = showingSaved ? !saved.loaded && !saved.failed : loading;
@@ -184,8 +197,19 @@ function FeedPanel() {
           </div>
         ) : null}
 
-        {list.map((article) => (
-          <FeedCard key={article.id} article={article} query={searchQuery} now={now} />
+        {activeTab === 'all' && !searchQuery && list.length > 0 ? <SummaryTicker /> : null}
+
+        {list.map((article, i) => (
+          <Fragment key={article.id}>
+            {look?.at === i && lastLook !== null ? (
+              <p className="look-line" role="separator">
+                <span>
+                  Son bakışınız {formatMoment(new Date(lastLook).toISOString(), now)}, üstte <b>{look.fresh} yeni haber</b>
+                </span>
+              </p>
+            ) : null}
+            <FeedCard article={article} query={searchQuery} now={now} />
+          </Fragment>
         ))}
 
         {list.length > 0 && !showingSaved ? (

@@ -1,16 +1,16 @@
 import { Info, MoveRight, Plane, Radiation, Ship, Swords, type LucideIcon } from 'lucide-react';
 import type { PinCategory } from '../types';
 
-/** News desks: a story's category is its source's beat. Colour is the only cue on the map. */
+/** News desks: a story's category is its source's beat. */
 export const NEWS_CATEGORIES = [
-  { key: 'haber', label: 'Haber', color: 'var(--cat-haber)' },
-  { key: 'bölge', label: 'Bölge', color: 'var(--cat-bolge)' },
-  { key: 'savunma', label: 'Savunma', color: 'var(--cat-savunma)' },
-  { key: 'analiz', label: 'Analiz', color: 'var(--cat-analiz)' }
+  { key: 'haber', label: 'Haber' },
+  { key: 'bölge', label: 'Bölge' },
+  { key: 'savunma', label: 'Savunma' },
+  { key: 'analiz', label: 'Analiz' }
 ] as const;
 
-export function newsCategory(key: string): { label: string; color: string } {
-  return NEWS_CATEGORIES.find((c) => c.key === key) ?? { label: key, color: 'var(--cat-haber)' };
+export function newsCategory(key: string): { label: string } {
+  return NEWS_CATEGORIES.find((c) => c.key === key) ?? { label: key };
 }
 
 /** The operator's own marks: told apart by symbol, not by six more colours. */

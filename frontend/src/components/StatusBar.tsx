@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { KeyRound, Monitor, Moon, Search, Settings, Sun, Volume2, VolumeX } from 'lucide-react';
+import { Command, KeyRound, Monitor, Moon, Settings, Sun, Volume2, VolumeX } from 'lucide-react';
 import { useNow } from '../hooks/useNow';
 import { THREAT_LABEL } from '../lib/threat';
 import { formatAgo, formatFull } from '../lib/time';
@@ -47,7 +47,7 @@ function ThemeButton() {
   const title = `${label}. ${THEMES[next].label} için basın`;
   return (
     <button type="button" className="icon-btn" aria-label={title} title={title} onClick={() => setChoice(next)}>
-      <Icon size={17} strokeWidth={1.75} />
+      <Icon size={18} strokeWidth={1.9} />
     </button>
   );
 }
@@ -58,7 +58,7 @@ function Freshness() {
   const { lastScanAt, scanKnown, sources, refreshing } = useFeedStore();
   if (!scanKnown) return null;
   const broken = sources.filter((s) => s.health !== 'healthy').length;
-  const text = refreshing ? 'Kaynaklar taranıyor…' : lastScanAt ? `Tarandı ${formatAgo(lastScanAt, now)}` : 'Bu oturumda taranmadı';
+  const text = refreshing ? 'Kaynaklar taranıyor…' : lastScanAt ? `${formatAgo(lastScanAt, now)} tarandı` : 'Henüz taranmadı';
   return (
     <button
       type="button"
@@ -69,7 +69,7 @@ function Freshness() {
       <span>{text}</span>
       {sources.length > 0 ? (
         <span className="bar-sources" data-broken={broken > 0}>
-          {sources.length - broken}/{sources.length} kaynak
+          {broken > 0 ? `${broken} kaynak sessiz` : `${sources.length} kaynak`}
         </span>
       ) : null}
     </button>
@@ -89,70 +89,57 @@ function StatusBar() {
   const threatSound = useSettingsStore((s) => s.threatSound);
 
   return (
-    <header className="bar">
-      <h1 className="wordmark">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-          <path d="M2 17.5h20" />
-          <path d="M5 17.5v-3M9 17.5V8M13 17.5v-6M17 17.5V4" />
-        </svg>
-        <span>Wartracker</span>
-      </h1>
-
-      <p className="bar-level" data-level={level} title={`Tehdit seviyesi ${level}/5`}>
-        <span className="bar-level-n">{level}</span>
-        <span>{THREAT_LABEL[level]}</span>
-      </p>
-
-      <div className="bar-state" aria-live="polite">
-        {needsKey ? (
-          <button
-            type="button"
-            className="bar-key"
-            title="Canlı akış ve yazma işlemleri operatör anahtarı ister"
-            onClick={() => useSettingsStore.getState().setOpen(true, 'security')}
-          >
-            <KeyRound size={14} strokeWidth={2} aria-hidden="true" />
-            {hasKey ? 'Anahtar geçersiz' : 'Anahtar gerekli'}
+    <header className="masthead">
+      <div className="pill bar-brand" data-obstacle>
+        <h1 className="wordmark">Wartrack</h1>
+        <div className="bar-state" aria-live="polite">
+          {needsKey ? (
+            <button
+              type="button"
+              className="bar-key"
+              title="Canlı akış ve yazma işlemleri operatör anahtarı ister"
+              onClick={() => useSettingsStore.getState().setOpen(true, 'security')}
+            >
+              <KeyRound size={14} strokeWidth={2.25} aria-hidden="true" />
+              {hasKey ? 'Anahtar geçersiz' : 'Anahtar gerekli'}
+            </button>
+          ) : (
+            <span className="bar-live" data-connected={connected}>
+              {connected ? 'Canlı' : 'Bağlantı yok'}
+            </span>
+          )}
+        </div>
+        <Freshness />
+        {watchCount > 0 ? (
+          <button type="button" className="bar-watch" title={`İzlenen: ${keywords.join(', ')}`} onClick={() => useOverlayStore.getState().setDeskTab('feed')}>
+            {watchCount} izlenen haber
           </button>
-        ) : (
-          <span className="bar-live" data-connected={connected}>
-            {connected ? 'Canlı' : 'Bağlantı yok'}
-          </span>
-        )}
+        ) : null}
+        <p className="bar-level" data-level={level} title={`Tehdit seviyesi ${level}/5`}>
+          {THREAT_LABEL[level]}
+        </p>
       </div>
 
-      <Freshness />
-
-      {watchCount > 0 ? (
-        <button type="button" className="bar-watch" title={`İzlenen: ${keywords.join(', ')}`} onClick={() => useOverlayStore.getState().setDeskTab('feed')}>
-          {watchCount} izlenen haber
+      <div className="pill bar-tools" data-obstacle>
+        <button type="button" className="icon-btn" aria-label="Ara ya da komut ver" aria-keyshortcuts="Control+K Meta+K" title="Ara ya da komut ver (Ctrl K)" onClick={() => useOverlayStore.getState().openCommandPalette()}>
+          <Command size={17} strokeWidth={1.9} />
         </button>
-      ) : null}
-
-      <span className="bar-space" />
-
-      <button type="button" className="bar-search" aria-keyshortcuts="Control+K Meta+K" onClick={() => useOverlayStore.getState().openCommandPalette()}>
-        <Search size={16} strokeWidth={1.75} aria-hidden="true" />
-        <span>Ara ya da komut ver</span>
-        <kbd aria-hidden="true">Ctrl K</kbd>
-      </button>
-
-      <Clock />
-
-      <button
-        type="button"
-        className="icon-btn"
-        aria-pressed={threatSound}
-        aria-label="Sesli uyarı"
-        title={threatSound ? 'Sesli uyarı açık, kapatmak için basın' : 'Sesli uyarı kapalı, açmak için basın'}
-        onClick={() => void useSettingsStore.getState().toggleSound()}
-      >
-        {threatSound ? <Volume2 size={17} strokeWidth={1.75} /> : <VolumeX size={17} strokeWidth={1.75} />}
-      </button>
-      <ThemeButton />
-      <button type="button" className="icon-btn" aria-label="Ayarları aç" title="Ayarlar" onClick={() => useSettingsStore.getState().setOpen(true)}>
-        <Settings size={17} strokeWidth={1.75} />
-      </button>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-pressed={threatSound}
+          aria-label="Sesli uyarı"
+          title={threatSound ? 'Sesli uyarı açık, kapatmak için basın' : 'Sesli uyarı kapalı, açmak için basın'}
+          onClick={() => void useSettingsStore.getState().toggleSound()}
+        >
+          {threatSound ? <Volume2 size={18} strokeWidth={1.9} /> : <VolumeX size={18} strokeWidth={1.9} />}
+        </button>
+        <ThemeButton />
+        <button type="button" className="icon-btn" aria-label="Ayarları aç" title="Ayarlar" onClick={() => useSettingsStore.getState().setOpen(true)}>
+          <Settings size={18} strokeWidth={1.9} />
+        </button>
+        <Clock />
+      </div>
     </header>
   );
 }

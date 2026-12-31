@@ -7,6 +7,7 @@ import type { Workspace } from '../types';
  * off the left edge on a 390 px phone.
  */
 export const WORKSPACES: Workspace[] = [
+  { id: 'all', name: 'Tüm bölge', center: [27.5, 46], zoom: 5, bounds: [[12.6, 33.5], [38.6, 58.5]] },
   // İsrail (34°D) ile Tahran/Hürmüz (51–56°D) aynı kadrajda.
   { id: 'iran-israel', name: 'İran–İsrail', center: [31.0, 44.5], zoom: 5, bounds: [[25.5, 33.8], [37.0, 56.8]] },
   // Güney Kızıldeniz, Bab el-Mendeb ve Yemen kıyısı.

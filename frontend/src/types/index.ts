@@ -23,6 +23,9 @@ export interface Article {
   aiSummary?: string | null;
   reliabilityScore?: number;
   confidenceLabel?: ConfidenceLabel;
+  /** What the gazetteer calls the point, and how closely the story names it. */
+  placeName?: string | null;
+  placePrecision?: 'place' | 'area' | 'country' | null;
   reliabilitySignals?: string[];
   insufficientData?: boolean;
 }
@@ -52,6 +55,8 @@ export interface Event {
   link?: string | null;
   lat?: number | null;
   lng?: number | null;
+  placeName?: string | null;
+  placePrecision?: 'place' | 'area' | 'country' | null;
   createdAt: string;
 }
 
