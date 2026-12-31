@@ -1,5 +1,4 @@
-DESIGN.md dosyasını baştan sona oku, sonra design/refs/ klasöründeki
-tüm görselleri ve README.md notlarını incele.
+DESIGN.md dosyasını baştan sona oku.
 
 GÖREV: $ARGUMENTS sayfasını tasarla ve kodla.
 Sayfanın tek işi: <birincil_is>
@@ -25,10 +24,10 @@ Kullanıcı: <kim, hangi ortamda>
    - Gerçekçi Türkçe mock veri kullan (lorem ipsum yasak).
    - 5 durumu da kodla: dolu / boş / filtre-boş / yükleniyor / hata.
 
-4. GÖRSEL DOĞRULAMA (Bölüm 14):
+4. GÖRSEL DOĞRULAMA (iki tema, yoğun ve sakin gün):
    - chrome-devtools MCP ile 375/768/1440/1920 screenshot al.
    - Her birini incele, en az 3 kusur bul, yaz.
-   - Bölüm 13 yasak listesini madde madde geç.
+   - DESIGN.md "Do's and Don'ts" listesini madde madde geç.
    - Düzelt, tekrar screenshot al. EN AZ 2 TUR.
 
-5. Bölüm 15 DoD kontrol listesini doldur ve bana göster.
+5. "Do's and Don'ts" listesini ✅ / ❌ ile doldur ve bana göster.

@@ -10,7 +10,7 @@ Governs step-by-step redesign and visual elevation of existing coded codebases w
 
 ## Migration Protocol Steps (Ek G.6)
 1. **Inventory**: Catalog all existing views, routes, panels, and modal flows. Capture 1440px baseline screenshots with chrome-devtools before writing any code.
-2. **Diagnosis**: Run an anti-slop audit against DESIGN.md Section 13. Identify top 3 violations per view and target Section 8 component specifications.
+2. **Diagnosis**: Run an anti-slop audit against DESIGN.md "Do's and Don'ts". Identify top 3 violations per view and target the "Components" specifications.
 3. **Prioritization**: Rank views by user operational priority. Plan migrations one view/page per step.
 4. **Tokens First**: Establish design tokens (colors, spacing, radius, typography) and replace raw hex values with tokens before refactoring layout and components.
 5. **Preserve Business Logic & Behavior**: Never alter API integration, WebSocket subscriptions, Zustand state mutations, or component logic. Refactor visual presentation and structure only.
