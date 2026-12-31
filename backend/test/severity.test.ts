@@ -37,6 +37,36 @@ describe("severity measures what happened, not what is mentioned", () => {
     expect(detectSeverity("Anatomy of a coalition")).toBe(1);
   });
 
+  // Real items from Middle East Eye and The New Arab: the bulletin was the
+  // brief's "Kritik gelişme" at 5/5 because one of its lines was grave.
+  it.each([
+    ["Morning update", "Here are key developments:\n*The IRGC said four tankers exploded in the Strait of Hormuz.\n*An Israeli air strike killed 24 people in Gaza."],
+    ["A year of ongoing genocide and survival: Gaza 2026 in pictures", "Israel has continued its daily bombardment and killing in 2026."],
+    ["Golden Dome is infeasible: how missile defence fails - analysis", "Nuclear missiles hit their target; 40 people were killed in the test case."],
+    ["Günün özeti", "Gazze'de hava saldırısı: 30 kişi öldü."]
+  ])("a bulletin, picture story or analysis is not the event it retells: %s", (title, description) => {
+    expect(detectSeverity(title, description)).toBeLessThan(4);
+  });
+
+  it.each([
+    ["Tehran is a different beast now", "It died in the fires with the supreme leader, killed in an air strike."],
+    ["Israeli military closing West Bank crossings before elections", "The move follows a gun attack that killed two soldiers."],
+    ["Widow of Israeli murdered in Egypt terror attack dies after three years of anguish", "Her husband was murdered in 2023."],
+    ["Trump reportedly mulling new attacks on Iran", "Earlier strikes killed two people."]
+  ])("background violence does not make a headline critical: %s", (title, description) => {
+    expect(detectSeverity(title, description)).toBe(3);
+  });
+
+  it.each([
+    ["Overnight in Gaza", "Israeli air strikes killed at least 34 people, hospitals said.", 5],
+    ["Beirut explosion: what we know", "An air strike killed 25 people.", 5],
+    ["A year after the ceasefire, Israeli strike kills six in Gaza", "", 4],
+    ["Live: Russia struck Kharkiv, killing child", "Drones struck the city.", 4],
+    ["Iran says Israel assassinated scientist", "He was killed in a vehicle explosion.", 4]
+  ] as const)("grave news keeps its weight whatever the headline's form: %s", (title, description, expected) => {
+    expect(detectSeverity(title, description)).toBe(expected);
+  });
+
   it("reads a running total as background, not as this event's toll", () => {
     expect(detectSeverity("Israeli strike kills two in Gaza", "More than 1,900 killed since the ceasefire began.")).toBe(4);
   });

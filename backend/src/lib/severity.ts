@@ -43,20 +43,39 @@ const ATTACK = stem(
 
 /** Something physically took place. */
 const OCCURRED = word(
-  "kill(?:s|ed|ing)|dead|die[sd]|deaths?|wound(?:s|ed)|injur(?:e|es|ed|ing)|hits?|struck|intercept(?:s|ed|ions?)|launch(?:es|ed)|fire[sd]|firing|explo(?:des|ded|sions?)|blasts?|destroy(?:s|ed)|bombed|bombs|damag(?:es|ed)|shot down|shoots down|down(?:s|ed)|shell(?:s|ed)|sank|sinks|pound(?:s|ed)|lands?|landed|öl(?:dü|dürüldü|ü|enler)|yaralan(?:dı|dılar)|yaralı|vur(?:du|uldu)|düşürüldü|düşürdü|engellendi|imha edildi|ateşle(?:di|ndi)|patladı|isabet etti|fırlat(?:tı|ıldı)"
+  "kill(?:s|ed|ing)|assassinat(?:es|ed|ion)|dead|die[sd]|deaths?|wound(?:s|ed)|injur(?:e|es|ed|ing)|hits?|struck|intercept(?:s|ed|ions?)|launch(?:es|ed)|fire[sd]|firing|explo(?:des|ded|sions?)|blasts?|destroy(?:s|ed)|bombed|bombs|damag(?:es|ed)|shot down|shoots down|down(?:s|ed)|shell(?:s|ed)|sank|sinks|pound(?:s|ed)|lands?|landed|öl(?:dü|dürüldü|ü|enler)|yaralan(?:dı|dılar)|yaralı|vur(?:du|uldu)|düşürüldü|düşürdü|engellendi|imha edildi|ateşle(?:di|ndi)|patladı|isabet etti|fırlat(?:tı|ıldı)"
 );
 
-const KILLED = word("kill(?:s|ed|ing)|dead|die[sd]|öldü|öldürüldü|hayatını kaybetti|şehit");
+const KILLED = word("kill(?:s|ed|ing)|assassinat(?:es|ed|ion)|dead|die[sd]|öldü|öldürüldü|hayatını kaybetti|şehit");
 
 /**
  * A headline about what someone says, fears or intends. "Iran develops new
  * missile variants" and "Trump threatens strikes" are news, not attacks.
  */
 const STATEMENT = word(
-  "threat(?:s|en|ens|ened|ening)?|warn(?:s|ed|ing|ings)?|could|may|might|would|fear(?:s|ed)?|plan(?:s|ned|ning)?|talks?|negotiat\\w*|prepar(?:e|es|ed|ing)|possible|possibly|develop(?:s|ed|ing)?|urge[sd]?|vow(?:s|ed)?|ready|if|opinion|analysis|tehdit|uyar(?:dı|ıyor)|olası|görüşme(?:ler|leri|si)?|müzakere(?:ler|leri)?|hazırlan(?:ıyor|dı)"
+  "threat(?:s|en|ens|ened|ening)?|warn(?:s|ed|ing|ings)?|could|may|might|would|fear(?:s|ed)?|plan(?:s|ned|ning)?|talks?|negotiat\\w*|prepar(?:e|es|ed|ing)|possible|possibly|develop(?:s|ed|ing)?|mull(?:s|ed|ing)?|weigh(?:s|ed|ing)?|consider(?:s|ed|ing)?|urge[sd]?|vow(?:s|ed)?|ready|if|opinion|analysis|tehdit|uyar(?:dı|ıyor)|olası|görüşme(?:ler|leri|si)?|müzakere(?:ler|leri)?|hazırlan(?:ıyor|dı)"
 );
 
 const MOVEMENT = stem("movements?(?![\\p{L}])|deploy(?:s|ed|ment|ments)?(?![\\p{L}])|mobili[sz]ation|intikal|konuşlan|sevkiyat|hareketlilik");
+
+/**
+ * Bulletins, picture stories, year reviews and explainers. Their text strings
+ * together many events, or old ones, and each has a story of its own; read as
+ * one event, a "Morning update" inherits the worst line in it.
+ */
+const ROUNDUP = [
+  word("(?:morning|midday|afternoon|evening|daily|nightly|weekly|weekend) (?:update|brief(?:ing)?|digest|bulletin|round-?up|wrap)"),
+  word("in (?:pictures|photos|numbers|charts|maps)|(?:day|week|month|year) in (?:review|photos|pictures)|photo (?:essay|gallery)|round-?up|recap|timeline|explain(?:ed|er)|things to know|key takeaways"),
+  word("(?:sabah|akşam|öğle|gün sonu|haftalık) (?:bülteni|özeti)|günün (?:özeti|fotoğrafları)|haftanın (?:özeti|fotoğrafları)|fotoğraflarla|(?:\\d+|beş|on) soruda|zaman çizelgesi"),
+  /^(?:how|why|opinion|analysis|podcast)(?![\p{L}\p{N}])|[-–—|:]\s*(?:opinion|analysis|explainer|analiz|görüş)\s*$/iu
+];
+
+/**
+ * A story about the anniversary or the aftermath of something years old,
+ * unless its headline also reports a new strike or new deaths.
+ */
+const YEARS_LATER = word("(?:\\d+|a|one|two|three|four|five|six|seven|eight|nine|ten) years? (?:after|ago|later|on|of)|yıl (?:sonra|önce)");
+const NEW_ACTION = word("kills?|strikes?|air ?strikes?|missiles?|drones?|explosions?|öldü|vur(?:du|uldu)|hava saldırısı");
 
 /** Deaths above which a single story is a mass-casualty event. */
 const MASS_CASUALTY = 20;
@@ -68,7 +87,7 @@ const DEATH_TOLL = [
 
 /** A running total ("70,000 killed since…") is background, not this event. */
 const MAX_SINGLE_EVENT_TOLL = 2_000;
-const CUMULATIVE = word("since|total|toll|so far|overall|toplam|bu yana|beri");
+const CUMULATIVE = word("since|total|toll|so far|overall|(?:in|during) 20\\d\\d|toplam|bu yana|beri");
 
 function deathToll(text: string): number {
   if (CUMULATIVE.test(text)) return 0;
@@ -90,10 +109,12 @@ function sentences(text: string): string[] {
  * Severity of a story from its words. `description` supplies the facts a
  * headline leaves out, but the headline decides what the story is about: a
  * headline that only reports a statement is capped at 3, whatever background
- * its description recalls.
+ * its description recalls. So is a headline without any armed action in it,
+ * unless the text reports a mass-casualty event, and one about something years
+ * old. A bulletin or picture story is read by its headline alone.
  */
 export function detectSeverity(title: string, description?: string | null): Severity {
-  const parts = [title, ...sentences(description ?? "")];
+  const parts = [title, ...(ROUNDUP.some((form) => form.test(title)) ? [] : sentences(description ?? ""))];
   const anywhere = (test: (part: string) => boolean) => parts.some(test);
   const isAttack = (part: string) => AERIAL_ATTACK.test(part) || ATTACK.test(part) || (WEAPON.test(part) && OCCURRED.test(part));
 
@@ -109,7 +130,12 @@ export function detectSeverity(title: string, description?: string | null): Seve
     severity = 5;
   }
 
-  if (severity > EVENT_SEVERITY && STATEMENT.test(title) && !OCCURRED.test(title)) return EVENT_SEVERITY;
+  if (severity > EVENT_SEVERITY) {
+    if (STATEMENT.test(title) && !OCCURRED.test(title)) return EVENT_SEVERITY;
+    if (YEARS_LATER.test(title) && !NEW_ACTION.test(title)) return EVENT_SEVERITY;
+    const headlineReportsAction = [ATTACK, AERIAL_ATTACK, WEAPON, NUCLEAR, OCCURRED, KILLED].some((test) => test.test(title));
+    if (!headlineReportsAction && Math.max(...parts.map(deathToll)) < MASS_CASUALTY) return EVENT_SEVERITY;
+  }
   return severity;
 }
 
