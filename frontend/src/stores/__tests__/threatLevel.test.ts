@@ -58,6 +58,15 @@ afterEach(() => {
 });
 
 describe("threat level", () => {
+  it.each([[[]], [null], [{ threatLevel: 3 }], [{ ...analysis(3, 2), threatLevel: 9 }], [{ ...analysis(3, 2), metrics: null }]])(
+    "treats a malformed analysis as a failed read: %j",
+    async (body) => {
+      apiFetch.mockResolvedValueOnce(ok(body));
+      await useEventStore.getState().fetchThreat();
+      expect(useEventStore.getState()).toMatchObject({ threat: null, threatFailed: true });
+    }
+  );
+
   it("takes level and metrics from the server analysis", async () => {
     apiFetch.mockResolvedValueOnce(ok(analysis(3, 2)));
 

@@ -385,6 +385,9 @@ async function summarizeWithProvider(provider: "ollama" | "gemini", text: string
 
 /* ───────────────── COMBINED SUMMARIZER ───────────────── */
 
+/** Outcome of the last call to the local model; null until one is made. */
+let ollamaAnswering: boolean | null = null;
+
 async function doSummarize(text: string): Promise<SummarizeResult> {
   const preferred = getStringSetting("ai.model", "ollama").toLowerCase() === "gemini" ? "gemini" : "ollama";
   const order: Array<"ollama" | "gemini"> = preferred === "gemini" ? ["gemini", "ollama"] : ["ollama", "gemini"];
@@ -398,12 +401,14 @@ async function doSummarize(text: string): Promise<SummarizeResult> {
     try {
       const summary = await summarizeWithProvider(provider, text);
       answered = true;
+      if (provider === "ollama") ollamaAnswering = true;
       if (summary) {
         console.info(`[AI] ${provider === "ollama" ? "Ollama" : "Gemini"} özet oluşturdu`);
         return { summary, model: provider };
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      if (provider === "ollama") ollamaAnswering = false;
       if (provider === "gemini" && /429|quota exceeded|rate limit/i.test(message)) {
         markGeminiBlocked("kota/rate-limit", getRetryMsFromMessage(message) ?? undefined);
       }
@@ -542,6 +547,7 @@ export function getQueueStatus() {
     rateTokensRemaining: rateTokens,
     ollamaUrl: OLLAMA_URL,
     ollamaModel: OLLAMA_MODEL,
+    ollamaAnswering,
     geminiModel: GEMINI_MODEL,
     geminiConfigured: !!(GEMINI_API_KEY && GEMINI_API_KEY !== "YOUR_KEY_HERE"),
     geminiBlockedUntil,

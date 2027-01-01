@@ -11,7 +11,7 @@ tehdit seviyesi gerekçesiyle hesaplanıyor, haberler yerel modelle Türkçe öz
 - **Yeni arayüz:** kabartma harita, her yerde haberlerin üst üste yığıldığı karotlar, tek konsol, okuma kâğıdı. Kurallar
   [`DESIGN.md`](DESIGN.md). Eski 20 işlevin hepsi taşındı ve çalışan uygulamada denendi.
 - **Haber yeri düzeltildi:** kişi adları ve demeç veren ülkeler artık olayın yeri sayılmıyor (`12522b6`).
-- **Ölçüm:** arka uç 388, ön yüz 135 test; axe-core 40 durumda 0; `pnpm audit` 0; 20 Mbit bağlantıda ekran 0,9 sn'de tamam (1440).
+- **Ölçüm:** arka uç 389, ön yüz 141 test; axe-core 40 durumda 0; `pnpm audit` 0; 20 Mbit bağlantıda ekran 0,9 sn'de tamam (1440).
 - **Kritik olay kuralı:** bülten, fotoğraf dosyası ve geçmişi anlatan başlıklar kritik sayılmıyor; eski kayıtların puanı değişmedi.
 - **README kareleri** yeni arayüzden.
 - Ayrıntı: [`docs/denetim-2026-12-30.md`](docs/denetim-2026-12-30.md), ikinci tur.
@@ -90,6 +90,8 @@ kaydırılabilir hale geldi.
 
 ## Bilinen sınırlar
 
+- **ISW akışı** 2027-01-01 itibarıyla otomatik okumayı reddediyor (HTTP 403). Engel dolanılmaz; kaynak "sessiz" görünür.
+- **Yerel model kapalıysa** haberler özetsiz kalır, durum özeti sayımdan yazılır; Ayarlar > Genel bunu söyler.
 - **Konu süzgeci anahtar ister** (`TYPESAFE_API_KEY`, yalnız arka uçta). Yoksa uygulama eski davranışa döner:
   bölgeye yerleşen her haber bölge sayılır.
 - **4B yerel model** zaman zaman cümleyi yanlış çeviriyor ya da küçük ayrıntı ekliyor; denetim yalnız yerleri,

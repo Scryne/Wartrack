@@ -86,6 +86,18 @@ describe("summarizer success path (stubbed Ollama)", () => {
     expect(calls).toHaveLength(2);
   });
 
+  it("reports whether the local model answered the last time it was asked", async () => {
+    const { getQueueStatus, summarizeArticle } = await import("../src/services/summarize.service");
+
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("fetch failed"))));
+    expect(await summarizeArticle(104, SOURCE)).toMatchObject({ model: "none", reason: "unavailable" });
+    expect(getQueueStatus().ollamaAnswering).toBe(false);
+
+    stubOllama([TURKISH]);
+    await summarizeArticle(105, SOURCE);
+    expect(getQueueStatus().ollamaAnswering).toBe(true);
+  });
+
   it("accepts 'can kaybı' (Turkish for casualties) as Turkish", async () => {
     const { validateTurkishOutput } = await import("../src/lib/languageGuard");
     expect(validateTurkishOutput(TURKISH).valid).toBe(true);

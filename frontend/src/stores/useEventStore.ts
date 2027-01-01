@@ -25,6 +25,18 @@ export interface ThreatAnalysis {
   calculatedAt: string;
 }
 
+/** A half answer must read as "no analysis", not take the situation card down with it. */
+function isThreatAnalysis(value: unknown): value is ThreatAnalysis {
+  const t = value as Partial<ThreatAnalysis> | null;
+  return (
+    typeof t === 'object' && t !== null &&
+    [1, 2, 3, 4, 5].includes(t.threatLevel as number) &&
+    Array.isArray(t.drivers) &&
+    typeof t.metrics === 'object' && t.metrics !== null &&
+    typeof t.temporalTrend === 'string'
+  );
+}
+
 /** What several independent sources say about one event. */
 export interface Corroboration {
   sources: string[];
@@ -153,7 +165,8 @@ export const useEventStore = create<EventStoreState>((set, get) => ({
   fetchThreat: async () => {
     try {
       const response = await expectOk(await apiFetch('/api/events/threat-analysis'));
-      const threat = (await response.json()) as ThreatAnalysis;
+      const threat: unknown = await response.json();
+      if (!isThreatAnalysis(threat)) throw new Error('Malformed threat analysis');
       set({ threat, threatLevel: threat.threatLevel, threatFailed: false });
     } catch {
       set({ threatFailed: true });

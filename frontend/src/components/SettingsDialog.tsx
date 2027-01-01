@@ -61,6 +61,8 @@ function Segment<T extends string | number>({ label, value, options, onChange }:
 
 interface AiStatus {
   ollamaModel?: string;
+  /** Did the local model answer the last time it was asked? null: not asked yet. */
+  ollamaAnswering?: boolean | null;
   geminiModel?: string;
   geminiConfigured?: boolean;
 }
@@ -109,7 +111,11 @@ function GeneralTab({ draft, change }: { draft: ServerSettings; change: (partial
           <label className="set-row set-radio">
             <span>
               Yerel model{ai?.ollamaModel ? `, ${ai.ollamaModel}` : ''}
-              <span className="hint">Ollama ile bu bilgisayarda çalışır, metin dışarı çıkmaz.</span>
+              <span className="hint">
+                {ai?.ollamaAnswering === false
+                  ? 'Son denemede yanıt vermedi. Sunucunun olduğu bilgisayarda Ollama’yı açın; özetler kendiliğinden sürer.'
+                  : 'Ollama ile bu bilgisayarda çalışır, metin dışarı çıkmaz.'}
+              </span>
             </span>
             <input type="radio" name="ai-model" checked={draft.aiModel === 'ollama'} onChange={() => change({ aiModel: 'ollama' })} />
           </label>
