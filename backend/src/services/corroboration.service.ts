@@ -60,7 +60,7 @@ interface RawEvent {
 }
 
 const SPECULATIVE_PATTERNS = [/unconfirmed/i, /iddia/i, /rumor/i, /alleged/i, /çelişkili/i, /celiskili/i, /claimed/i, /yalanla/i];
-const VERIFIED_ORGANIZATIONS = ["ISW", "Defense One", "War on the Rocks", "Reuters", "BBC World", "AP News", "AFP"];
+const VERIFIED_ORGANIZATIONS = ["ISW", "Long War Journal", "Defense One", "War on the Rocks", "Reuters", "BBC World", "AP News", "AFP"];
 
 /**
  * Normalizes Turkish and English strings to standard ASCII-lowercase for deterministic token matching.

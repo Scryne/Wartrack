@@ -89,7 +89,8 @@ describe("RSS source configuration", () => {
       "https://www.haaretz.com/srv/haaretz-main-feed.xml", // 404, empty body
       "https://www.iranintl.com/en/rss", // 200 but serves the HTML app shell
       "https://www.understandingwar.org/rss.xml", // 403 at the edge, path-specific
-      "https://understandingwar.org/rss.xml" // same, apex host
+      "https://understandingwar.org/rss.xml", // same, apex host
+      "https://understandingwar.org/feed/?post_type=post" // 403 since 2026-12
     ];
 
     const configured = RSS_SOURCES.flatMap((s) => [s.url, ...(s.fallbackUrls ?? [])]);
@@ -104,9 +105,9 @@ describe("RSS source configuration", () => {
     // Repaired in place
     expect(byName.get("Haaretz EN")).toBe("https://www.haaretz.com/srv/all-headlines-rss");
     expect(byName.get("Iran Int'l")).toBe("https://www.iranintl.com/en/feed");
-    expect(byName.get("ISW")).toBe("https://understandingwar.org/feed/?post_type=post");
 
-    // Replacements for the three with no reachable feed
+    // Replacements for the four with no reachable feed
+    expect(byName.get("Long War Journal")).toBe("https://www.longwarjournal.org/feed");
     expect(byName.get("CBS News World")).toBe("https://www.cbsnews.com/latest/rss/world");
     expect(byName.get("NPR World")).toBe("https://feeds.npr.org/1004/rss.xml");
     expect(byName.get("Ynetnews")).toBe(
@@ -114,7 +115,7 @@ describe("RSS source configuration", () => {
     );
 
     // Retired outright
-    for (const gone of ["Reuters World", "AP News", "Times of Israel"]) {
+    for (const gone of ["Reuters World", "AP News", "Times of Israel", "ISW"]) {
       expect(byName.has(gone)).toBe(false);
     }
   });

@@ -187,3 +187,12 @@ Hata ne olduğunu, ne yapılacağını ve düğmesini birlikte verir. Silme onay
 - Parlama, nabız gibi atan nokta ve radar süpürmesi kullanma.
 - Veri rengini düğmede, başlıkta ya da süste kullanma.
 - Kaynağın adını, saatini ya da teyit sayısını yer kazanmak için gizleme.
+
+## Referanslar
+
+| Kaynak | Alınan | Alınmayan |
+|---|---|---|
+| [Bellingcat TimeMap](https://ukraine.bellingcat.com/) | Olay, zaman ve kaynak listesinin birlikte açılması | Siyah kutular, tek çizgiye yığılmış zaman |
+| [Airwars](https://airwars.org/conflict/israel-and-gaza-2023/) | Konum kesinliğini açıkça göstermek | Katalog düzeni |
+| [World Monitor](https://worldmonitor.app/dashboard) | Tazelik ve kaynak sayısı | Panel duvarı, her yerde mono yazı |
+| [USGS](https://earthquake.usgs.gov/earthquakes/map/) | Liste ile haritanın eşliği | Varsayılan altlık |

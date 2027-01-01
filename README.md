@@ -16,7 +16,7 @@ demez, bu seviyeyi hangi ölçümün belirlediğini de yazar. Haberler yerel bir
 
 | | |
 |---|---|
-| **Kaynak toplama** | 15 RSS kaynağı (Al Jazeera, BBC, Guardian, Haaretz, Iran International, ISW…), her istekte SSRF denetimi, devre kesici, yeniden deneme ve süre sınırı. |
+| **Kaynak toplama** | 15 RSS kaynağı (Al Jazeera, BBC, Guardian, Haaretz, Iran International, Long War Journal…), her istekte SSRF denetimi, devre kesici, yeniden deneme ve süre sınırı. |
 | **Haritaya bağlama** | Yer adları sözlüğü haberi bölgedeki bir noktaya yerleştirir; aynı yere düşen haberler kabartma haritada tek yığında üst üste dizilir. Yalnız ülkesi bilinen haber nokta olarak gösterilmez. Bölgeye bağlanamayan haberler akışta varsayılan olarak gizlenir. |
 | **Olay ve tehdit** | Bölgeye ait haberlerden şiddet 3+ olaylar çıkarılır ve yayın zamanıyla tarihlenir. Tehdit seviyesi (1–5) son 1/24 saatin kritik olay sayısından, 6 saatlik eğilimden, coğrafi dağılımdan ve çok kaynaklı teyit kümelerinden hesaplanır; her etken gerekçesiyle döner. |
 | **Türkçe özet** | Her habere yerel modelle (Ollama, `gemma3:4b`) tek-iki cümlelik tarafsız özet. Dil denetiminden geçmeyen çıktı yazılmaz; model yoksa özet boş kalır, uydurma metinle doldurulmaz. |
@@ -42,7 +42,7 @@ RSS (15) ──► SSRF denetimli çekme ──► normalize + yer adı ──�
 | Frontend | React 18 · Vite 7 · TypeScript · Zustand · Leaflet (Esri Gray) · lucide-react |
 | Backend | Node.js · Express · Socket.IO · TypeScript · better-sqlite3 (WAL) · undici · node-cron |
 | AI | Ollama `gemma3:4b` (yerel, varsayılan) · Gemini (isteğe bağlı bulut yedeği) |
-| Kalite | Vitest (backend 335, frontend 112 test) · ESLint · `tsc` · Linux CI (GitHub Actions) · Lighthouse |
+| Kalite | Vitest (backend 389, frontend 141 test) · ESLint · `tsc` · Linux CI (GitHub Actions) · Lighthouse |
 
 Güvenlik ayrıntısı [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md), yedek ve geri yükleme
 [`docs/DISASTER_RECOVERY_RUNBOOK.md`](docs/DISASTER_RECOVERY_RUNBOOK.md), olay birleştirme yöntemi
@@ -54,7 +54,7 @@ Wartrack tek geliştirici tarafından yapay zekâ kodlama ajanlarıyla eşli ça
 Yöntem, ajanın hızını yazılı sözleşmeler ve ölçümle dengelemek üzerine kurulu:
 
 - **Arayüz ekrana bakılarak doğrulanır.** Her arayüz turu dört ekran genişliğinde ekran görüntüsüyle ölçülür.
-  Tasarım kuralları [`DESIGN.md`](DESIGN.md), yön çalışması [`docs/tasarim-2026-12-31/`](docs/tasarim-2026-12-31/) içinde.
+  Tasarım kuralları [`DESIGN.md`](DESIGN.md) içinde.
 - **Model seçimi ölçümle.** Yerel özet modeli gerçek haberler üzerinde kıyaslanarak seçildi:
   `llama3.2:3b` Türkçe özete İngilizce ve Çince sözcük karıştırdı, `gemma3:4b` temiz Türkçe ve ~2 sn.
 - **Hesap kodun, metin modelin işi.** Tehdit seviyesi, kritik gelişme ve trend deterministik
@@ -108,7 +108,7 @@ video kimliklerinin zamanla eskimesi) ve ölçümler [`DURUM.md`](DURUM.md) içi
 | ![Koyu temada olay listesi; seçilen olayın kaynakları açık](docs/screenshots/gece-olaylar.webp) | ![Yer dosyası: Gazze'nin haberleri, zaman çizgisi ve yığını](docs/screenshots/yer-dosyasi.webp) |
 | ![Nükleer tesis, hava savunma menzili ve haber yoğunluğu katmanları](docs/screenshots/katmanlar.webp) | <img src="docs/screenshots/mobil.webp" alt="Telefon düzeni: harita, yer çipleri ve konsol" width="260"> |
 
-Haberler ve olaylar 31 Aralık 2026'da kamuya açık kaynaklardan otomatik toplandı. Kareler alınırken yerel model kapalıydı,
+Haberler ve olaylar 1 Ocak 2027'de kamuya açık kaynaklardan otomatik toplandı. Kareler alınırken yerel model kapalıydı,
 bu yüzden Türkçe özet görünmüyor.
 
 ---

@@ -1,6 +1,6 @@
 # DURUM — Wartrack
 
-> Envanter, sertifika değil. Son ölçüm: 2026-12-31.
+> Envanter, sertifika değil. Son ölçüm: 2027-01-01.
 
 **Tek cümle:** Uçtan uca çalışıyor. 15 kaynaktan haber toplanıyor, bölgeye bağlanıp olaya çevriliyor,
 tehdit seviyesi gerekçesiyle hesaplanıyor, haberler yerel modelle Türkçe özetleniyor ve durum özeti
@@ -27,8 +27,8 @@ tehdit seviyesi gerekçesiyle hesaplanıyor, haberler yerel modelle Türkçe öz
 - **Önceki turda görülmeyenler görüldü:** gerçek kopmada bağlantı şeridi ve yerel modelle özet üretimi.
 - **Var olan kayıtlar:** şiddet kuralı yeni haberlerde geçerli. Eski olayların puanı geriye dönük değişmedi.
 
-**Dışarıya bağlı:** ISW akışı bu turda yanıt vermedi (pano "14/15 kaynak" yazar). Uygulama kendini dürüstçe tanıtır,
-tarayıcı kimliğine bürünmez; ISW bu kimliği kabul etmiyorsa akış ancak kaynağın izniyle ya da başka adresle döner.
+**ISW yerine Long War Journal (2027-01-01):** ISW akışı uygulamanın dürüst kimliğini 403 ile reddediyordu; engel
+dolanılmadı, kaynak değiştirildi. Eski ISW haberleri veritabanında puanıyla durur.
 
 ## Bitirme denetimi (2026-11-13)
 
@@ -90,7 +90,6 @@ kaydırılabilir hale geldi.
 
 ## Bilinen sınırlar
 
-- **ISW akışı** 2027-01-01 itibarıyla otomatik okumayı reddediyor (HTTP 403). Engel dolanılmaz; kaynak "sessiz" görünür.
 - **Yerel model kapalıysa** haberler özetsiz kalır, durum özeti sayımdan yazılır; Ayarlar > Genel bunu söyler.
 - **Konu süzgeci anahtar ister** (`TYPESAFE_API_KEY`, yalnız arka uçta). Yoksa uygulama eski davranışa döner:
   bölgeye yerleşen her haber bölge sayılır.

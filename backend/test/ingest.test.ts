@@ -77,7 +77,7 @@ describe("a collection cycle", () => {
   });
 
   it("is shared by the scan button, which used to skip event extraction", async () => {
-    stubFeeds((name) => ({ body: feedXml(name === "ISW" ? [{ title: "Drone strike in Beirut", guid: "b" }] : []) }));
+    stubFeeds((name) => ({ body: feedXml(name === "Long War Journal" ? [{ title: "Drone strike in Beirut", guid: "b" }] : []) }));
     const res = await request(app).post("/api/feed/refresh").set("X-API-Key", KEY);
     expect(res.body).toMatchObject({ ok: true, newArticles: 1, newEvents: 1 });
   });

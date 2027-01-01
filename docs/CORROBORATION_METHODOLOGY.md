@@ -53,7 +53,7 @@ To prevent syndicated news echo chambers (e.g. 5 portals copying one Reuters sto
 - `independentSourceCount` counts distinct root wire agencies / publisher groups. A cluster is called corroborated only when this is at least 2. Agency names match whole words (`SANA` is not `Sanaa`).
 - **Confidence Rating**:
   - **HIGH**: $\ge 3$ independent source clusters.
-  - **MEDIUM**: $2$ independent source clusters OR verified intelligence agency (ISW, Reuters, BBC).
+  - **MEDIUM**: $2$ independent source clusters OR verified intelligence agency (Long War Journal, Reuters, BBC).
   - **LOW / UNVERIFIED**: $1$ source or unconfirmed speculative claim without multi-source confirmation.
 
 ---

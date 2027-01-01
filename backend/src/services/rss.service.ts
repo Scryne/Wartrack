@@ -52,11 +52,10 @@ export const RSS_SOURCES: RssSource[] = [
   { name: 'Defense One', url: 'https://www.defenseone.com/rss/all/', category: 'savunma' },
   { name: 'War on the Rocks', url: 'https://warontherocks.com/feed/', category: 'analiz' },
   {
-    // /rss.xml is 403 at the edge on both hosts (path-specific: the homepage
-    // returns 200 with identical headers). Bare /feed/ redirects to the
-    // homepage; the query parameter is what yields the real WordPress feed.
-    name: 'ISW',
-    url: 'https://understandingwar.org/feed/?post_type=post',
+    // Replaced ISW (2027-01-01): understandingwar.org answers every feed path
+    // with 403 for our declared User-Agent, and we do not disguise the client.
+    name: 'Long War Journal',
+    url: 'https://www.longwarjournal.org/feed',
     category: 'analiz'
   }
 ];

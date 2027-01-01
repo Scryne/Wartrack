@@ -32,7 +32,8 @@ const SOURCE_BASELINE: Record<string, number> = {
   "Haaretz EN": 68,
   "Defense One": 74,
   "War on the Rocks": 69,
-  ISW: 73
+  "Long War Journal": 70, // replaced ISW (73) — see rss.service.ts
+  ISW: 73 // no longer fetched; stored articles still need their score
 };
 
 const SPECULATIVE_KW = ["iddia", "unconfirmed", "rumor", "alleged", "kaynaklar", "claims"];
