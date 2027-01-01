@@ -18,6 +18,8 @@ body {
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
 }
+/* `font:` kısaltması rakam biçimini sıfırlar; sıfırın küçük 'o' gibi görünmemesi için her yerde zorlanır. */
+*, ::before, ::after { font-variant-numeric: lining-nums tabular-nums !important; }
 h1, h2, h3, p, ul, ol, dl, dd, fieldset { margin: 0; padding: 0; border: 0; }
 ul, ol { list-style: none; }
 button, input, select, textarea { font: inherit; font-variant-numeric: inherit; color: inherit; }
@@ -94,6 +96,7 @@ input::placeholder, textarea::placeholder { color: var(--ink-2); opacity: 1; }
 .empty .btn { margin-top: 8px; }
 .empty-fill { position: absolute; inset: 0; align-content: center; background: var(--paper); }
 .empty-actions { display: flex; gap: 8px; }
+.notice-action { margin-top: 10px; background: var(--paper); }
 .notice { margin: 8px 0; padding: 12px 14px; border-radius: var(--r-box); background: var(--critical-wash); }
 .skeleton { border-radius: var(--r-box); background: var(--well); animation: breathe 1.6s ease-in-out infinite alternate; }
 .skeleton-card { height: 92px; margin: 10px; }

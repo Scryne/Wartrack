@@ -1,19 +1,22 @@
 import { useEffect } from 'react';
-import { Download, RefreshCw, X } from 'lucide-react';
+import { Download, KeyRound, RefreshCw, X } from 'lucide-react';
 import { useDialog } from '../hooks/useDialog';
 import { useNow } from '../hooks/useNow';
 import { describeBriefSource, parseBrief } from '../lib/brief';
 import { downloadSitRep } from '../lib/sitrep';
 import { formatAgo, formatFull } from '../lib/time';
+import { useAuthStore } from '../stores/useAuthStore';
 import { useBriefStore } from '../stores/useBriefStore';
 import { useOverlayStore } from '../stores/useOverlayStore';
+import { useSettingsStore } from '../stores/useSettingsStore';
 
 /** Matches the server's cache; asks without `force`, so an unchanged situation costs nothing. */
 const REFRESH_MS = 90_000;
 
 function BriefPanel() {
   const open = useOverlayStore((s) => s.briefOpen);
-  const { brief, loading, error, fetchBrief } = useBriefStore();
+  const { brief, loading, error, needsKey, fetchBrief } = useBriefStore();
+  const apiKey = useAuthStore((s) => s.apiKey);
   const now = useNow();
   const close = () => useOverlayStore.getState().setBriefOpen(false);
   const ref = useDialog<HTMLDivElement>(open, close, { trap: false });
@@ -25,7 +28,8 @@ function BriefPanel() {
       if (!document.hidden) void fetchBrief();
     }, REFRESH_MS);
     return () => clearInterval(timer);
-  }, [open, fetchBrief]);
+    // A key entered while the panel waits for one should answer at once.
+  }, [open, apiKey, fetchBrief]);
 
   if (!open) return null;
 
@@ -45,6 +49,12 @@ function BriefPanel() {
               {brief ? 'Özet yenilenemedi, önceki metin gösteriliyor. ' : 'Özet alınamadı. '}
               {error}
             </p>
+            {needsKey ? (
+              <button type="button" className="btn notice-action" onClick={() => useSettingsStore.getState().setOpen(true, 'security')}>
+                <KeyRound size={15} strokeWidth={2} aria-hidden="true" />
+                Anahtarı gir
+              </button>
+            ) : null}
           </div>
         ) : null}
         {!brief && loading ? [0, 1, 2].map((n) => <div key={n} className="skeleton skeleton-brief" />) : null}
@@ -84,7 +94,7 @@ function BriefPanel() {
         <button type="button" className="icon-btn" aria-label="24 saatlik raporu indir" title="24 saatlik raporu indir (.md)" onClick={() => void downloadSitRep()}>
           <Download size={16} strokeWidth={1.75} />
         </button>
-        <button type="button" className="btn" disabled={loading} onClick={() => void fetchBrief(true)}>
+        <button type="button" className="btn" disabled={loading || needsKey} onClick={() => void fetchBrief(true)}>
           <RefreshCw size={14} strokeWidth={1.9} className={loading ? 'spin' : undefined} aria-hidden="true" />
           {loading ? 'Yazılıyor…' : 'Yeniden yaz'}
         </button>

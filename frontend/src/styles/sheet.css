@@ -12,8 +12,8 @@
 .search { flex: 1; display: flex; align-items: center; gap: 9px; height: 42px; padding: 0 13px; border-radius: 12px; background: var(--well); color: var(--ink-2); }
 .search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--ink); }
 .search:focus-within { box-shadow: 0 0 0 2px var(--focus); }
-.filters { display: flex; gap: 4px; padding: 10px 20px 0; overflow-x: auto; scrollbar-width: none; flex: none; }
-.filter { flex: none; height: 32px; padding: 0 9.5px; border-radius: 16px; background: var(--well); font-size: 15px; font-weight: 500; }
+.filters { display: flex; gap: 3px; padding: 10px 20px 0; overflow-x: auto; scrollbar-width: none; flex: none; }
+.filter { flex: none; height: 32px; padding: 0 7.5px; border-radius: 16px; background: var(--well); font-size: 15px; font-weight: 500; }
 .filter[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
 .filter-n { margin-left: 5px; opacity: 0.75; }
 .pane-list, .page-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 10px 26px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }

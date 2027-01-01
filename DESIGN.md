@@ -115,7 +115,7 @@ Yazıda `event` yerine `event-text`, `critical` yerine `critical-text` kullan: d
 
 Aile Alegreya Sans'tır: Türkçe harfleri tamdır, küçük boyda sıcak kalır ve haritadaki ülke adlarıyla aynı eli taşır. Deniz ve körfez adları harita geleneğine uyup Alegreya italikle yazılır; italik başka yerde kullanılmaz.
 
-Rakamlar `lining` ve `tabular`dır. Ülke adları haritada büyük harf ve açık aralıkla yazılır; çevirme `toLocaleUpperCase('tr')` ile yapılır. Arayüzün geri kalanı cümle düzenindedir.
+Rakamlar `lining` ve `tabular`dır. CSS'te `font:` kısaltması bu ayarı sıfırlar; `base.css` onu her öğede zorlar, yoksa 0 küçük "o" gibi okunur. Ülke adları haritada büyük harf ve açık aralıkla yazılır; çevirme `toLocaleUpperCase('tr')` ile yapılır. Arayüzün geri kalanı cümle düzenindedir.
 
 Büyük rakam yalnız başına durmaz: altında neyi, hangi sürede saydığı, yanında önceki dönem yazar. Panelin başlığı bir etiket değil bir cümledir ("Son 24 saatte 13 kritik olay, en çok Levant'ta").
 
@@ -125,11 +125,13 @@ Harita bütün pencereyi kaplar, paneller onun üstünde durur. Solda ve altta t
 
 Sağ kâğıt aynı anda tek bir şey gösterir. Öncelik: işaret formu, durum özeti, yer dosyası, sekmeler. Yeni bir içerik geldiğinde yeni bir panel açma, bu sıraya bir sayfa ekle.
 
+Üst çubuk 1240–1599 arasında haritanın sağ kenarına uzanır; harita araçları onun altından başlar. Yer daralınca etiketler kısalır ("Anahtar", "1 sessiz", göz simgesi ve sayı), hiçbiri kaybolmaz; tam adları erişilebilir adda ve ipucunda durur.
+
 Harita **neresi** sorusuna, sağ kâğıt **ne yazılmış** sorusuna cevap verir. Haber metnini haritaya koyma.
 
 Telefon ayrı bir düzendir: üstte harita, altta konsol, en altta beş sekme. Yer çipleri haritada adı sığmayan her yere ulaştırır. Yan çevrilince konsol sağa geçer.
 
-Dört eşik vardır: 860 pikselin altı telefon, 1240'ın altında bölge düğmeleri ikinci satıra iner, 1320'nin altında paneller daralır, 1180×760'tan küçükte Levant yakın görünümü yerine tek karot durur.
+Beş eşik vardır: 860 pikselin altı telefon, 980'in altında (dikey tablet) zaman şeridi durum kartının altına iner, 1240'ın altında bölge düğmeleri ikinci satıra iner, 1320'nin altında paneller daralır, 1180×760'tan küçükte Levant yakın görünümü yerine tek karot durur.
 
 ## Elevation & Depth
 

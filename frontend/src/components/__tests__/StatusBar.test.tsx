@@ -32,7 +32,7 @@ describe("StatusBar", () => {
 
     expect(screen.getByText("Canlı")).toBeInTheDocument();
     expect(screen.getByText("Yüksek risk")).toBeInTheDocument();
-    expect(screen.getByText("1 izlenen haber")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "1 izlenen haber" })).toBeInTheDocument();
   });
 
   it("tells a refused key apart from a dead server, and opens Settings for it", () => {

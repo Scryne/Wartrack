@@ -49,9 +49,10 @@ function notifyUnauthorized(): void {
  * Attaches X-API-Key to mutating requests and converts a 401 into an
  * ApiKeyError plus a user-visible toast. The toast matters because many call
  * sites swallow errors (`.catch(() => undefined)`), so without it an auth
- * failure would look like nothing happening at all.
+ * failure would look like nothing happening at all. `quietAuth` is for a caller
+ * that shows the missing key itself, in place, so the user is not told twice.
  */
-export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+export async function apiFetch(path: string, init: RequestInit = {}, options: { quietAuth?: boolean } = {}): Promise<Response> {
   const method = (init.method ?? "GET").toUpperCase();
   const headers = new Headers(init.headers);
 
@@ -63,7 +64,7 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
   const response = await fetch(apiUrl(path), { ...init, headers });
 
   if (response.status === 401) {
-    notifyUnauthorized();
+    if (!options.quietAuth) notifyUnauthorized();
     throw new ApiKeyError();
   }
 

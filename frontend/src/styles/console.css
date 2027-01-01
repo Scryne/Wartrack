@@ -15,6 +15,7 @@
 .situation[data-level='3'] { --lv: #f0b437; }
 .situation[data-level='4'] { --lv: #ee7038; }
 .situation[data-level='5'] { --lv: #ea4d69; }
+.scale b, .scale span { white-space: nowrap; }
 .scale b { margin-left: 10px; font: 700 17px/1 var(--face); }
 .scale span { margin-left: auto; font-size: 15px; line-height: 1; color: var(--deep-ink-2); }
 .situation-stale { margin: -4px 0 14px; padding: 9px 12px; border-radius: 10px; background: var(--deep-2); font-size: 15px; line-height: 1.35; }

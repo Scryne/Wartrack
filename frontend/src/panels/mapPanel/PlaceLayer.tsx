@@ -137,11 +137,20 @@ export function PlaceLayer({ lines }: { lines: Lines | null }) {
     });
     // Panels change size without the map moving.
     const observer = new ResizeObserver(settle);
-    document.querySelectorAll('[data-obstacle]').forEach((el) => observer.observe(el));
+    const watchPanels = () => document.querySelectorAll('[data-obstacle]').forEach((el) => observer.observe(el));
+    watchPanels();
+    // The Levant lens, the live stream and the map hint come and go: a name placed
+    // before one of them opened would be left half under it.
+    const comings = new MutationObserver(() => {
+      watchPanels();
+      settle();
+    });
+    for (let el = map.getContainer().parentElement, n = 0; el && n < 2; el = el.parentElement, n += 1) comings.observe(el, { childList: true });
     settle();
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      comings.disconnect();
       map.off('zoom viewreset moveend resize', settle);
       map.off('zoomanim', onZoomAnim);
       node.remove();

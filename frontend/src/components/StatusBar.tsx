@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Command, KeyRound, Monitor, Moon, Settings, Sun, Volume2, VolumeX } from 'lucide-react';
+import { Command, Eye, KeyRound, Monitor, Moon, Settings, Sun, Volume2, VolumeX } from 'lucide-react';
 import { useNow } from '../hooks/useNow';
 import { THREAT_LABEL } from '../lib/threat';
 import { formatAgo, formatFull } from '../lib/time';
@@ -69,7 +69,13 @@ function Freshness() {
       <span>{text}</span>
       {sources.length > 0 ? (
         <span className="bar-sources" data-broken={broken > 0}>
-          {broken > 0 ? `${broken} kaynak sessiz` : `${sources.length} kaynak`}
+          {broken > 0 ? (
+            <>
+              {broken} <span className="bar-word">kaynak </span>sessiz
+            </>
+          ) : (
+            `${sources.length} kaynak`
+          )}
         </span>
       ) : null}
     </button>
@@ -98,11 +104,15 @@ function StatusBar() {
             <button
               type="button"
               className="bar-key"
+              aria-label={hasKey ? 'Anahtar geçersiz' : 'Anahtar gerekli'}
               title="Canlı akış ve yazma işlemleri operatör anahtarı ister"
               onClick={() => useSettingsStore.getState().setOpen(true, 'security')}
             >
               <KeyRound size={14} strokeWidth={2.25} aria-hidden="true" />
-              {hasKey ? 'Anahtar geçersiz' : 'Anahtar gerekli'}
+              <span>
+                <span className="bar-key-word">Anahtar</span>
+                <span className="bar-key-more"> {hasKey ? 'geçersiz' : 'gerekli'}</span>
+              </span>
             </button>
           ) : (
             <span className="bar-live" data-connected={connected}>
@@ -112,8 +122,12 @@ function StatusBar() {
         </div>
         <Freshness />
         {watchCount > 0 ? (
-          <button type="button" className="bar-watch" title={`İzlenen: ${keywords.join(', ')}`} onClick={() => useOverlayStore.getState().setDeskTab('feed')}>
-            {watchCount} izlenen haber
+          <button type="button" className="bar-watch" aria-label={`${watchCount} izlenen haber`} title={`${watchCount} izlenen haber: ${keywords.join(', ')}`} onClick={() => useOverlayStore.getState().setDeskTab('feed')}>
+            <Eye size={15} strokeWidth={2} aria-hidden="true" />
+            <span>
+              {watchCount}
+              <span className="bar-watch-more"> izlenen haber</span>
+            </span>
           </button>
         ) : null}
         <p className="bar-level" data-level={level} title={`Tehdit seviyesi ${level}/5`}>
