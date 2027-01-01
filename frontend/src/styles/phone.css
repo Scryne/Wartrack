@@ -76,6 +76,7 @@
   .app:not([data-view='map']) .bar-level { display: block; font-weight: 700; font-size: 15px; white-space: nowrap; }
   .app:not([data-view='map']) .bar-fresh, .app:not([data-view='map']) .map-tools, .app:has(.sheet:is([data-page='pin'], [data-page='brief'])) .map-tools { display: none; }
   .app:not([data-view='map']) .wordmark { font-size: 0; }
+  .app:not([data-view='map']) .bar-key-word { display: none; }
   .bar-level[data-level='3'] { color: var(--event-text); }
   .bar-level[data-level='4'] { color: var(--critical-text); }
   .bar-level[data-level='5'] { color: var(--grave-text); }
