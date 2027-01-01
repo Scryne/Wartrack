@@ -8,7 +8,7 @@ bir kritik gelişme var mı, ve haritada nerede yoğunlaşıyor?"* Wartrack 15 u
 kaynağı düzenli tarar, haberleri bir yer adları sözlüğüyle haritaya yerleştirir, şiddet puanı taşıyan
 olaylara çevirir ve bunlardan **açıklanabilir** bir tehdit seviyesi hesaplar: pano yalnız "3 · Gerilim"
 demez, bu seviyeyi hangi ölçümün belirlediğini de yazar. Haberler yerel bir dil modeliyle Türkçe
-özetlenir; veri makineden çıkmaz.
+özetlenir; özet için hiçbir şey makineden çıkmaz.
 
 ![Pano: kabartma haritada haber yığınları, Levant yakın görünümü, zaman şeridi ve haber listesi](docs/screenshots/pano.webp)
 
@@ -41,7 +41,7 @@ RSS (15) ──► SSRF denetimli çekme ──► normalize + yer adı ──�
 |---|---|
 | Frontend | React 18 · Vite 7 · TypeScript · Zustand · Leaflet (Esri Gray) · lucide-react |
 | Backend | Node.js · Express · Socket.IO · TypeScript · better-sqlite3 (WAL) · undici · node-cron |
-| AI | Ollama `gemma3:4b` (yerel, varsayılan) · Gemini (isteğe bağlı bulut yedeği) |
+| AI | Ollama `gemma3:4b` (yerel, varsayılan) · Gemini (isteğe bağlı bulut yedeği) · TypeSafe (isteğe bağlı konu süzgeci ve yer denetimi; anahtar verilirse haber metni bu servise gider) |
 | Kalite | Vitest (backend 389, frontend 141 test) · ESLint · `tsc` · Linux CI (GitHub Actions) · Lighthouse |
 
 Güvenlik ayrıntısı [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md), yedek ve geri yükleme
